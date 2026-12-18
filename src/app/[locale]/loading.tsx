@@ -1,0 +1,2 @@
+import {useTranslations} from 'next-intl';
+export default function Loading(){const t=useTranslations();return <div className="wrap page-section" role="status"><p className="kicker marker">{t('loading')}</p><div className="skeleton" aria-hidden="true"/></div>}

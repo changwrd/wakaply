@@ -1,0 +1,47 @@
+{
+  "name": "wakaply",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev": "next dev --port 3001",
+    "build": "next build",
+    "start": "next start --port 3001",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/unit/core.test.mjs tests/unit/validation.test.mjs tests/unit/phase-two.test.mjs tests/unit/google-oauth.test.mjs tests/unit/ai.test.mjs tests/unit/matching.test.mjs tests/unit/insights.test.mjs tests/unit/insight-dashboard.test.mjs tests/unit/session-renewal.test.mjs tests/unit/public-evidence.test.mjs",
+    "ai:evaluate": "node scripts/ai-evaluate.mjs",
+    "ai:check": "node scripts/ai-check.mjs",
+    "test:browser": "playwright test",
+    "db:setup": "node scripts/setup-local-db.mjs",
+    "db:verify": "node scripts/verify-local-db.mjs",
+    "db:migrate": "node scripts/migrate.mjs",
+    "test:db": "node --test tests/integration/database.test.mjs",
+    "test:db-setup": "node --test tests/unit/setup-local-db.test.mjs",
+    "evidence:preview": "node scripts/verify-public-evidence-preview.mjs"
+  },
+  "dependencies": {
+    "@tailwindcss/postcss": "^4.2.0",
+    "drizzle-orm": "0.45.4",
+    "lucide-react": "^0.577.0",
+    "next": "^16.2.0",
+    "next-intl": "^4.8.0",
+    "postgres": "^3.4.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "tailwindcss": "^4.2.0",
+    "zod": "^4.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "eslint": "^9.39.0",
+    "eslint-config-next": "^16.2.0",
+    "typescript": "^5.9.0"
+  }
+}

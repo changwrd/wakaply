@@ -1,0 +1,25 @@
+﻿import {isLocale,type Locale} from '../i18n/locales.ts';
+
+const paths=new Set(['/workspace','/workspace/profile','/workspace/requests','/workspace/requests/new','/workspace/saved','/workspace/admin',
+ '/workspace/business','/workspace/business/missed-sales','/workspace/business/missed-sales/new','/workspace/business/requests',
+ '/workspace/business/recurring','/workspace/business/members','/workspace/business/settings','/workspace/business/insights']);
+const id=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function workspaceDestination(raw:string|undefined,locale:Locale):string|undefined{
+ if(!raw||raw.length>1600||!raw.startsWith('/')||raw.startsWith('//')||/[\\\u0000-\u001f\u007f#]/.test(raw))return;
+ const [pathname,query]=raw.split(/\?(.*)/s),parts=pathname.split('/');
+ const hasLocale=parts[1]&&isLocale(parts[1]);
+ const path=hasLocale?'/'+parts.slice(2).join('/'):pathname;
+ if((hasLocale&&parts[1]!==locale)||!paths.has(path))return;
+ const safe=new URLSearchParams();
+ for(const [key,value] of new URLSearchParams(query)){
+  if(safe.has(key))continue;
+  if((key==='org'&&path.startsWith('/workspace/business'))||
+   (['pair','sale'].includes(key)&&path==='/workspace/business/insights')||
+   (key==='edit'&&path.endsWith('/new'))){if(id.test(value))safe.set(key,value);}
+  if(key==='view'&&path==='/workspace/business/insights'&&['overview','confirmed','suggested','dismissed','consent','history'].includes(value))safe.set(key,value);
+  if(key==='back'&&path==='/workspace/business/missed-sales/new'&&value==='insights')safe.set(key,value);
+ }
+ return `/${locale}${path}${safe.size?'?'+safe:''}`;
+}
+export const workspacePath=(destination:string,locale:Locale)=>destination.slice(locale.length+1);
+export const workspaceReturnHeader='x-wakaply-workspace-return';
