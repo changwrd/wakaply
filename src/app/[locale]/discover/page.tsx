@@ -8,6 +8,7 @@ import {loadPublishedDemand,type PublishedFilters} from '@/evidence/discovery';
 import {DiscoveryNav,PublishedDemandExplorer} from '@/evidence/discovery-ui';
 import {countryName} from '@/services/explore';
 import {geographyLabels} from '@/evidence/report-labels';
+import {FreshPublicView} from '@/evidence/fresh-public-view';
 export const dynamic='force-dynamic';
 export default async function Page({params,searchParams}:{params:Promise<{locale:string}>;searchParams:Promise<Search>}){
  const {locale}=await params;if(!isLocale(locale))notFound();setRequestLocale(locale);
@@ -25,5 +26,7 @@ export default async function Page({params,searchParams}:{params:Promise<{locale
  const filters:PublishedFilters={q:param(search,'q').trim().slice(0,100),country:param(search,'country').trim().slice(0,2),
   category:param(search,'category').trim(),kind:param(search,'kind').trim(),period:param(search,'period').trim().slice(0,10),sort};
  const data=await loadPublishedDemand();
- return <><div className="wrap demand-switch-wrap"><DiscoveryNav locale={locale} view="published"/></div><PublishedDemandExplorer locale={locale} data={data} filters={filters}/></>;
+ const explorer=<PublishedDemandExplorer locale={locale} data={data} filters={filters}/>;
+ return <><div className="wrap demand-switch-wrap"><DiscoveryNav locale={locale} view="published"/></div>
+  {data.findings.length?<FreshPublicView renderToken={crypto.randomUUID()}>{explorer}</FreshPublicView>:explorer}</>;
 }

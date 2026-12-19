@@ -542,3 +542,19 @@ npm.cmd run evidence:preview -- C:\path\to\postgresql\bin --clusters --discovery
 The preview harness uses only disposable PostgreSQL and fictional data, with mock authentication and no provider calls. Its local publication settings do not affect existing databases or the normal application.
 
 Verification: 105 unit tests, 17 disposable PostgreSQL integration tests, 4 isolated Playwright discovery/report scenarios, and 13 existing navigation and Phase 1 Playwright regressions passed. TypeScript, ESLint and the Webpack production build passed. Playwright covered country selection by keyboard, report/budget rendering, withdrawal on the list and direct report URL, Arabic/Hebrew RTL, and 768/375/320 px layouts. Screenshots are in `test-results/phase343c-browser/`.
+
+## Phase 3.4.3D — Final public discovery verification
+
+- Reproduced two defects on the production build: the save-report sign-in link lost the localized report destination, and browser Back restored an aggregate that had been withdrawn in another session. Bookmark authentication now permits only known fictional report routes or the existing individual-public UUID route (which rechecks visibility). Workspace and MFA allowlists are unchanged.
+- Restoring an already-rendered aggregate listing or report from history now hides that projection and requests a fresh server render. Aggregate navigation does not prefetch results. The API retains its sanitized projection and `no-store` response; the regression checks the listing, API, direct report, and Back/Forward after withdrawal. This does not continuously refresh an open tab or retract previously delivered public data.
+- Verified country selection and filter synchronization, result order and scope, language hydration, keyboard and touch controls, Arabic/Hebrew at 375/320 px, budget arithmetic and currency separation, and bookmark/save/remove navigation. The bundled boundaries make no external map requests and carry attribution in `public/world-map-notice.txt`. Upstream asset and license provenance could not be independently rechecked because network access was unavailable; confirm it before release.
+
+```powershell
+npm.cmd test
+npm.cmd run typecheck
+npm.cmd run lint
+npm.cmd run build -- --webpack
+npm.cmd run evidence:preview -- C:\path\to\postgresql\bin --clusters --discovery --reports --final-discovery
+```
+
+The final preview creates its own PostgreSQL cluster and loopback mock authentication, and exposes only fictional test aggregates in that isolated process. It does not enable live publication, call Fireworks or use existing databases. Results: 107 unit tests, 17 disposable PostgreSQL tests, and 20 Chromium tests passed. TypeScript, ESLint and the Webpack production build passed. Chromium screenshots are in `test-results/phase343d-browser/`.

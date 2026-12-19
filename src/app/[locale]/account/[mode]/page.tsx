@@ -7,7 +7,7 @@ import {authMode,mfaView,identity,readSession,readTestMailPreview} from '@/phase
 import {textFor} from '@/phase2/copy';
 import {Button,Field,FormMeta,ModeNote,Note,param,type Search} from '@/phase2/ui';
 import {MfaCodeInput} from '@/phase2/mfa-code-input';
-import {workspaceDestination,workspacePath,mfaDestination} from '@/phase2/workspace-return';
+import {signInDestination,workspacePath,mfaDestination} from '@/phase2/workspace-return';
 import {presentationText} from '@/insights/copy';
 const modes=['signup','signin','recover','verify','reset','mfa','invite'] as const;
 type Mode=typeof modes[number];
@@ -16,7 +16,7 @@ export const metadata={robots:{index:false,follow:false}};
 export default async function Page({params,searchParams}:{params:Promise<{locale:string;mode:string}>;searchParams:Promise<Search>}){
  const {locale,mode:value}=await params;if(!isLocale(locale)||!modes.some(v=>v===value))notFound();setRequestLocale(locale);
  const mode=value as Mode,t=textFor(locale),search=await searchParams,provider=authMode();
- const back=mode==='signin'?workspaceDestination(param(search,'returnTo'),locale):undefined;
+ const back=mode==='signin'?signInDestination(param(search,'returnTo'),locale):undefined;
  const returnField=back?<input type="hidden" name="returnTo" value={back}/>:null;
  const session=provider?await readSession():null;
  const current=session&&!session.recovery?await identity(mode==='invite'?locale:undefined).catch(()=>null):null;

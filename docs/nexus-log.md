@@ -240,3 +240,9 @@ The manually installed dependency tree and lockfile were available. Verified ver
 
 - Replaced the region-button schematic with locally bundled Miller-projection SVG country boundaries, a localized legend and readout, keyboard and pointer selection, reset, and an alternative country list. Map counts are counts of reports/findings in the current source only. No database or provider changes.
 - Verification: 106 unit tests, TypeScript, ESLint, Webpack production build and 7 database-free Chromium tests. Hydration was checked in all nine locales with simulated browser ICU differences; touch layout was checked at 768, 375 and 320 px, including Arabic and Hebrew. Four published-fixture tests were skipped to leave databases and publication untouched. Screenshots: `test-results/phase343c-browser/world-map/`.
+
+## Phase 3.4.3D — Final public discovery verification
+
+- Fixed bookmark sign-in return and stale published findings restored from browser history after consent withdrawal. Verified against the production build with disposable PostgreSQL, fictional fixtures and mocked authentication.
+- Passed 107 unit, 17 PostgreSQL and 20 Chromium tests, TypeScript, ESLint and the Webpack production build. Screenshots: `test-results/phase343d-browser/`.
+- Verified repository attribution notice and local map bundling. Independent upstream license verification remains a release follow-up because network access was unavailable. No schema, live publication, AI or existing-data changes.

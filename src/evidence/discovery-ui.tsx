@@ -39,7 +39,7 @@ export function DiscoveryNav({locale,view}:{locale:Locale;view:'published'|'exam
  const d=(key:Parameters<typeof discoveryText>[1])=>discoveryText(locale,key);
  return <nav className="demand-switch" aria-label={d('publishedDemand')}>
   <Link href="/discover" aria-current={view==='examples'?'page':undefined}>{d('exploreExamples')}</Link>
-  <Link href="/discover?view=published" aria-current={view==='published'?'page':undefined}>{d('publishedDemand')}</Link>
+  <Link prefetch={false} href="/discover?view=published" aria-current={view==='published'?'page':undefined}>{d('publishedDemand')}</Link>
  </nav>;
 }
 export function PublishedDemandExplorer({locale,data,filters}:{locale:Locale;data:PublishedDemand;filters:PublishedFilters}){
@@ -70,8 +70,8 @@ export function PublishedDemandExplorer({locale,data,filters}:{locale:Locale;dat
     <Field name="sort" label={t('sort')} value={filters.sort}><option value="recent">{d('sortRecent')}</option><option value="oldest">{d('sortOldest')}</option><option value="coverage">{d('sortCoverage')}</option></Field>
     <div className="actions"><Button primary>{d('apply')}</Button></div>
    </form>
-   {active.length>0&&<div className="demand-active"><strong>{d('activeFilters')}:</strong><ul>{active.map(item=><li key={item.key}><Link href={item.href} aria-label={`${t('clear')}: ${item.label}`}>{item.label} ×</Link></li>)}</ul><Link className="text-link" href={clearHref}>{t('clear')}</Link></div>}
-   <div className="results-head"><p role="status">{t('results')}: <strong>{countFormat(locale,results.length)}</strong></p>{hasFilters&&<Link className="text-link" href={clearHref}>{t('clear')}</Link>}</div>
+   {active.length>0&&<div className="demand-active"><strong>{d('activeFilters')}:</strong><ul>{active.map(item=><li key={item.key}><Link prefetch={false} href={item.href} aria-label={`${t('clear')}: ${item.label}`}>{item.label} ×</Link></li>)}</ul><Link prefetch={false} className="text-link" href={clearHref}>{t('clear')}</Link></div>}
+   <div className="results-head"><p role="status">{t('results')}: <strong>{countFormat(locale,results.length)}</strong></p>{hasFilters&&<Link prefetch={false} className="text-link" href={clearHref}>{t('clear')}</Link>}</div>
    {results.length?<div className="demand-grid">{results.map(finding=><article key={finding.id} className="demand-card">
     <p className="kicker">{categoryLabel(locale,topicMeta[finding.topic].category)} · {kindLabel(locale,topicMeta[finding.topic].kind)}</p>
     <h2>{e(finding.topic)}</h2><p className="place">{countryName(locale,finding.country)} · {periodLabel(locale,finding)}</p>
@@ -83,7 +83,7 @@ export function PublishedDemandExplorer({locale,data,filters}:{locale:Locale;dat
     </dl>
     <p className="demand-limitation">{d('limitationStated')}</p>
     <Link className="text-link" prefetch={false} href={`/discover/published/${finding.id}`}>{d('viewFinding')} →</Link>
-   </article>)}</div>:<div className="empty demand-empty"><h2>{d('noFiltered')}</h2><p>{d('noFilteredDesc')}</p><Link className="button secondary" href={clearHref}>{t('clear')}</Link></div>}
+   </article>)}</div>:<div className="empty demand-empty"><h2>{d('noFiltered')}</h2><p>{d('noFilteredDesc')}</p><Link prefetch={false} className="button secondary" href={clearHref}>{t('clear')}</Link></div>}
    <p className="phase-hint demand-privacy">{d('privacyNote')}</p>
    <Link className="text-link" href="/discover/public">{d('individualPublic')}</Link>
   </>}

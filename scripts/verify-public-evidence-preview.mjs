@@ -16,6 +16,7 @@ const clusters=process.argv.includes('--clusters');
 const clusterPublication=clusters&&process.argv.includes('--cluster-publication');
 const discovery=process.argv.includes('--discovery');
 const interactiveReports=discovery&&process.argv.includes('--reports');
+const finalDiscovery=discovery&&process.argv.includes('--final-discovery');
 mkdirSync('test-results',{recursive:true});
 const root=realpathSync('test-results'),sandbox=mkdtempSync(join(root,'phase341-db-'));
 const data=join(sandbox,'data'),pwfile=join(sandbox,'bootstrap');
@@ -151,8 +152,10 @@ try{
  });
  app.stdout.pipe(process.stdout);app.stderr.pipe(process.stderr);
  await ready(app,/Ready in/);
- const playwright=start(process.execPath,['node_modules/playwright/cli.js','test',discovery?'discover-published.spec.ts':clusters?'public-cluster-review.spec.ts':'public-evidence.spec.ts','--workers=1','--trace=off',
-  interactiveReports?'--output=test-results/phase343c-browser':discovery?'--output=test-results/phase343b-browser':clusterPublication?'--output=test-results/phase343a-browser':clusters?'--output=test-results/phase342b-browser':'--output=test-results/phase341-browser'],{
+ const specs=finalDiscovery?['discover-published.spec.ts','navigation.spec.ts','phase-one.spec.ts']:
+  [discovery?'discover-published.spec.ts':clusters?'public-cluster-review.spec.ts':'public-evidence.spec.ts'];
+ const playwright=start(process.execPath,['node_modules/playwright/cli.js','test',...specs,'--workers=1','--trace=off',
+  finalDiscovery?'--output=test-results/phase343d-browser':interactiveReports?'--output=test-results/phase343c-browser':discovery?'--output=test-results/phase343b-browser':clusterPublication?'--output=test-results/phase343a-browser':clusters?'--output=test-results/phase342b-browser':'--output=test-results/phase341-browser'],{
   ...process.env,PLAYWRIGHT_PUBLIC_EVIDENCE_ORIGIN:webOrigin,
   PLAYWRIGHT_CLUSTER_REVIEW:clusters?'on':'off',
   PLAYWRIGHT_CLUSTER_PUBLICATION:clusterPublication?'on':'off',

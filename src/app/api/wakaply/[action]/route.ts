@@ -14,7 +14,7 @@ import {textFor} from '@/phase2/copy';
 import {analyzeInsights} from '@/insights/storage';
 import {featureSchema,purposeSchema,relationshipStates} from '@/insights/model';
 import {renewMutationSession} from '@/phase2/auth';
-import {workspaceDestination,workspacePath,mfaDestination} from '@/phase2/workspace-return';
+import {workspaceDestination,workspacePath,mfaDestination,signInDestination,reportDestination} from '@/phase2/workspace-return';
 import {evidenceReasons,evidenceStates,evidenceTopics} from '@/evidence/model';
 import {publicEvidenceEnabled} from '@/evidence/data';
 import {analyzePublicEvidence,clusterScope,generateExactCandidates} from '@/evidence/cluster-service';
@@ -61,7 +61,8 @@ export async function POST(request:Request,{params}:{params:Promise<{action:stri
   const {get,fields,list,checked}=await form(request);
   const lang=get('locale');if(isLocale(lang))locale=lang;
   const from=get('from');
-  const back=workspaceDestination(get('returnTo'),locale);
+  const reportBack=action==='save-report'?reportDestination(get('reportPath'),locale):undefined;
+  const back=(action==='signin'||action==='google'?signInDestination(get('returnTo'),locale):workspaceDestination(get('returnTo'),locale))??reportBack;
   if(action==='google')return startGoogle(locale,from==='signup'?'signup':'signin',back);
   if(authPages.has(from))base=`/account/${from}`;
   else if(from==='business')base='/workspace/business';else if(from==='admin')base='/workspace/admin';
@@ -71,7 +72,7 @@ export async function POST(request:Request,{params}:{params:Promise<{action:stri
   if(action==='save-report'&&from==='saved')base='/workspace/saved';
   const business=businessMutationSection(action);if(business)base=businessPath(business);
   const org=get('organization');if((business||from==='business')&&isUuid(org))context={org};
-  const reportPath=get('reportPath');if(action==='save-report'&&/^\/discover\/(?:[a-z0-9-]{1,60}|public\/[a-f0-9-]{36})$/.test(reportPath))base=reportPath;
+  if(reportBack)base=workspacePath(reportBack,locale);
   const edit=get('id');if(isUuid(edit)&&['signal-save','sale-save'].includes(action))context={...context,edit};
   if(action==='evidence-submit'||action==='evidence-withdraw'||action==='cluster-consent'){
    base='/workspace/requests/new';if(isUuid(edit))context={edit};

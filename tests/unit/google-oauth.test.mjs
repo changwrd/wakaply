@@ -5,6 +5,7 @@ import {beginGoogleOAuth,canonicalOAuthOrigin,finishGoogleOAuth,oauthCookieName,
 import {openSession,randomToken,seal} from '../../src/phase2/session.ts';
 import {locales} from '../../src/i18n/locales.ts';
 import {textFor} from '../../src/phase2/copy.ts';
+import {signInDestination,mfaDestination} from '../../src/phase2/workspace-return.ts';
 
 const origin='http://localhost:3001',supabase='https://example.supabase.co',now=24000;
 const key=randomToken(),code='example-authorization-code',session={mode:'supabase',access:'example-user-token',refresh:'example-refresh-token',until:now+40000,accessUntil:now+20000};
@@ -13,6 +14,20 @@ const create=(override={})=>beginGoogleOAuth({origin,supabase,key,now,landing,..
 const callback=(query='')=>new URL(`/auth/callback${query}`,origin);
 const never=()=>{throw new Error('Should not be called');};
 const finish=(overrides={})=>finishGoogleOAuth({enabled:true,origin,callback:callback(`?code=${code}`),cookie:create().cookie,key,now,exchange:never,sync:never,...overrides});
+
+test('bookmark sign-in resumes a localized report without expanding MFA or accepting arbitrary paths',()=>{
+ const report='/ja/discover/shared-cold-storage';
+ assert.equal(signInDestination(report,'ja'),report);
+ assert.equal(signInDestination('/discover/public/00000000-0000-4000-8000-000000000001','ja'),'/ja/discover/public/00000000-0000-4000-8000-000000000001');
+ assert.equal(mfaDestination(report,'ja'),undefined);
+ for(const path of ['//example.invalid','/en/discover/shared-cold-storage','/discover/%2e%2e','/discover/unknown',
+  '/discover/shared-cold-storage?redirect=elsewhere','/discover/shared-cold-storage#fragment','/discover/shared-cold-storage\n']){
+  assert.equal(signInDestination(path,'ja'),undefined);
+ }
+ const flow=readGoogleFlow(create({landing:{locale:'ja',from:'signin',returnTo:report}}).cookie,key,now);
+ assert.equal(flow.returnTo,report);
+ assert.equal(oauthDestination(origin,{state:'success',locale:'ja',returnTo:report,session}).pathname,report);
+});
 
 test('Google start uses the exact callback and an S256 challenge, never the verifier in the URL',()=>{
  const first=create(),second=create();const flow=readGoogleFlow(first.cookie,key,now);

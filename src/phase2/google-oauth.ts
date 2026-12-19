@@ -2,7 +2,7 @@ import {createHash,createHmac} from 'node:crypto';
 import {z} from 'zod';
 import {isLocale,locales,type Locale} from '../i18n/locales.ts';
 import {openSession,randomToken,seal,type SessionPayload} from './session.ts';
-import {workspaceDestination} from './workspace-return.ts';
+import {signInDestination} from './workspace-return.ts';
 
 const path='/auth/callback';
 const prefix='google-pkce:';
@@ -33,7 +33,7 @@ export function beginGoogleOAuth({supabase,origin,landing,key,now=Date.now()}:{s
  if(provider.username||provider.password||!canonicalOAuthOrigin(provider.origin))throw Error('Invalid OAuth provider');
  const encryption=flowKey(key);if(!encryption)throw Error('Invalid OAuth session configuration');
  const verifier=randomToken(),expires=now+life;
- const flow=flowSchema.parse({...landing,returnTo:workspaceDestination(landing.returnTo,landing.locale),verifier});
+ const flow=flowSchema.parse({...landing,returnTo:signInDestination(landing.returnTo,landing.locale),verifier});
  // Supabase handles state on the Google leg. Our callback is bound to the initiating browser
  // by this encrypted verifier; a code from another browser cannot satisfy its challenge.
  const cookie=seal({mode:'supabase',access:prefix+JSON.stringify(flow),until:expires,accessUntil:expires},encryption);
@@ -57,7 +57,7 @@ export async function finishGoogleOAuth({enabled,origin,callback,cookie,key,pref
  if(!enabled)return {...fallback,state:'googleUnavailable'};
  const flow=readGoogleFlow(cookie,key,now);
  if(!flow||callback.origin!==origin||callback.pathname!==path)return {...fallback,state:'googleFailed'};
- const back=workspaceDestination(flow.returnTo,flow.locale);
+ const back=signInDestination(flow.returnTo,flow.locale);
  const landing:Landing={locale:flow.locale,from:flow.from,...(back?{returnTo:back}:{})};
  const query=callback.searchParams,codes=query.getAll('code'),errors=query.getAll('error'),details=query.getAll('error_code');
  if(errors.length||details.length||query.has('error_description')){
@@ -75,7 +75,7 @@ export async function finishGoogleOAuth({enabled,origin,callback,cookie,key,pref
 }
 export function oauthDestination(origin:string,outcome:Outcome){
  if(!canonicalOAuthOrigin(origin))throw Error('Invalid OAuth origin');
- const back=workspaceDestination(outcome.returnTo,outcome.locale);
+ const back=signInDestination(outcome.returnTo,outcome.locale);
  const url=new URL(outcome.state==='success'?back??`/${outcome.locale}/workspace`:`/${outcome.locale}/account/${outcome.from}`,origin);
  if(outcome.state!=='success'){url.searchParams.set('state',outcome.state);if(back)url.searchParams.set('returnTo',back);}
  return url;

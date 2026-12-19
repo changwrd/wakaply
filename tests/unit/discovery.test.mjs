@@ -24,7 +24,7 @@ test('published demand filters use only approved projection and sort determinist
  assert.deepEqual(filterPublishedFindings(rows,{...defaultPublishedFilters,category:'food',kind:'service'},'en').map(row=>row.id),['00000000-0000-4000-8000-000000000002']);
  assert.deepEqual(filterPublishedFindings(rows,{...defaultPublishedFilters,period:'2024-10-01'},'en').map(row=>row.id),['00000000-0000-4000-8000-000000000001']);
  assert.deepEqual(filterPublishedFindings(rows,{...defaultPublishedFilters,sort:'oldest'},'en').map(row=>row.id),['00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000003']);
- assert.equal(filterPublishedFindings(rows,{...defaultPublishedFilters,sort:'coverage'},'en')[0].id,'00000000-0000-4000-8000-000000000003');
+ assert.deepEqual(filterPublishedFindings(rows,{...defaultPublishedFilters,sort:'coverage'},'en').map(row=>row.coverage),['20+','10-19','5-9']);
  assert.equal(filterPublishedFindings(rows,{...defaultPublishedFilters,q:'delivery'},'fr').length,1);
  assert.equal(filterPublishedFindings(rows,{...defaultPublishedFilters,q:'not a match'},'en').length,0);
 });

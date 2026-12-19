@@ -23,7 +23,7 @@ export async function PublishedPreview({locale}:{locale:Locale}){
 export async function Bookmark({locale,report,returnPath}:{locale:Locale;report:string;returnPath:string}){
  if(!authMode())return null;
  const user=await identity().catch(()=>null);const t=textFor(locale);
- if(!user)return <Link className="text-link" href="/account/signin">{t('signin')} · {t('bookmark')}</Link>;
+ if(!user)return <Link className="text-link" href={`/account/signin?${new URLSearchParams({returnTo:`/${locale}${returnPath}`})}`}>{t('signin')} · {t('bookmark')}</Link>;
  const saved=await scoped(user,q=>q('select report_key from wakaply.saved_reports where report_key=$1',report)).then(rows=>rows.length>0).catch(()=>false);
  return <form className="phase-bookmark" method="post" action="/api/wakaply/save-report"><FormMeta locale={locale} from="personal"/><input name="report" type="hidden" value={report}/><input name="reportPath" type="hidden" value={returnPath}/>
   {!saved&&<input name="wanted" type="hidden" value="on"/>}<Button>{t(saved?'del':'bookmark')}</Button></form>;

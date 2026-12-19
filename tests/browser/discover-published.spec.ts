@@ -1,4 +1,12 @@
 import {expect,test,type Page} from '@playwright/test';
+const errorsByPage=new WeakMap<Page,string[]>();
+test.beforeEach(({page})=>{
+ const errors:string[]=[];
+ errorsByPage.set(page,errors);
+ page.on('pageerror',error=>errors.push(error.message));
+ page.on('console',msg=>{if(msg.type()==='error'&&!/^Failed to load resource:.*\b404\b/.test(msg.text()))errors.push(msg.text());});
+});
+test.afterEach(({page})=>expect(errorsByPage.get(page)).toEqual([]));
 const fixture=process.env.PLAYWRIGHT_DISCOVERY==='on'&&process.env.PLAYWRIGHT_PUBLIC_EVIDENCE_FIXTURE
  ?JSON.parse(process.env.PLAYWRIGHT_PUBLIC_EVIDENCE_FIXTURE) as {admin:string;contributor:string;source:string;topic:string;country:string;period:string}:null;
 async function signIn(page:Page,email:string){
@@ -100,21 +108,55 @@ test('published demand fits Arabic and Hebrew RTL mobile layouts',async({page},i
   await page.screenshot({path:info.outputPath(`published-demand-${locale}-320.png`),fullPage:true});
  }
 });
-test('withdrawing a contributor removes the finding from discovery',async({page})=>{
+test('signing in to save a report returns to that report, and saved reports reopen and remove',async({page})=>{
+ test.skip(!fixture,'Run the disposable discovery harness.');
+ const path='/en/discover/shared-cold-storage';
+ await page.goto(path);
+ await page.getByRole('link',{name:/Sign in.*Save report/}).click();
+ await expect(page).toHaveURL(url=>url.pathname==='/en/account/signin'&&url.searchParams.get('returnTo')===path);
+ await page.getByLabel('Email address').fill(fixture!.contributor);
+ await page.getByLabel('Password',{exact:true}).fill('Isolated fixture password!');
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await expect(page).toHaveURL(url=>url.pathname===path);
+ await page.getByRole('button',{name:'Save report',exact:true}).click();
+ await page.goto('/en/workspace/saved');
+ const saved=page.getByRole('article').filter({hasText:'Affordable shared cold storage'});
+ await saved.getByRole('link',{name:'View report'}).click();
+ await expect(page).toHaveURL(url=>url.pathname===path);
+ await page.goBack();
+ await saved.getByRole('button',{name:'Remove saved report'}).click();
+ await expect(page.getByText('Nothing saved yet')).toBeVisible();
+});
+test('withdrawing a contributor removes the finding from discovery',async({page,browser,baseURL})=>{
  test.skip(!fixture,'Run the disposable discovery harness.');
  await page.goto('/en/discover?view=published');
- const report=await page.getByRole('link',{name:'View finding'}).getAttribute('href');
+ const view=page.getByRole('link',{name:'View finding'});
+ const report=await view.getAttribute('href');
  expect(report).toBeTruthy();
- await signIn(page,fixture!.contributor);
- await page.goto(`/en/workspace/requests/new?edit=${fixture!.source}`);
- await page.getByRole('button',{name:'Withdraw aggregation permission'}).click();
- await expect(page.getByRole('status').filter({hasText:'Changes saved'})).toBeVisible();
- await page.context().clearCookies();
- await page.goto('/en/discover?view=published');
+ const before=await page.request.get('/api/evidence/findings');
+ expect(before.headers()['cache-control']).toContain('no-store');
+ expect(await before.json()).toEqual({findings:[expect.objectContaining({country:'NG',coverage:'5-9'})]});
+ expect(await before.text()).not.toContain(fixture!.source);
+ expect(await before.text()).not.toContain('Fixture district');
+ await view.click();
+ await expect(page.locator('.demand-report')).toBeVisible();
+ const context=await browser.newContext({baseURL});
+ try{
+  const contributor=await context.newPage();
+  await signIn(contributor,fixture!.contributor);
+  await contributor.goto(`/en/workspace/requests/new?edit=${fixture!.source}`);
+  await contributor.getByRole('button',{name:'Withdraw aggregation permission'}).click();
+  await expect(contributor.getByRole('status').filter({hasText:'Changes saved'})).toBeVisible();
+ }finally{await context.close();}
+ await page.goBack();
  await expect(page.getByRole('heading',{name:'No published demand findings yet',exact:true})).toBeVisible();
  await expect(page.getByRole('link',{name:'Explore fictional examples',exact:true})).toBeVisible();
  await expect(page.getByRole('heading',{name:'Food storage equipment',exact:true})).toHaveCount(0);
  await expect(page.locator('.geo-world')).toHaveCount(0);
+ expect(await (await page.request.get('/api/evidence/findings')).json()).toEqual({findings:[]});
+ await page.goForward();
+ await expect(page).toHaveURL(url=>url.pathname===report);
+ await expect(page.locator('.demand-report')).toHaveCount(0);
  await page.goto(report!);
  await expect(page.locator('.demand-report')).toHaveCount(0);
 });

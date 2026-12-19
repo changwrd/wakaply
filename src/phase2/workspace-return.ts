@@ -1,5 +1,7 @@
 ﻿import {isLocale,type Locale} from '../i18n/locales.ts';
 
+import {hasDemoReport} from '../demo/fixtures.ts';
+
 const paths=new Set(['/workspace','/workspace/profile','/workspace/requests','/workspace/requests/new','/workspace/saved','/workspace/admin','/workspace/admin/clusters',
  '/workspace/business','/workspace/business/missed-sales','/workspace/business/missed-sales/new','/workspace/business/requests',
  '/workspace/business/recurring','/workspace/business/members','/workspace/business/settings','/workspace/business/insights']);
@@ -24,6 +26,17 @@ export function workspaceDestination(raw:string|undefined,locale:Locale):string|
  return `/${locale}${path}${safe.size?'?'+safe:''}`;
 }
 export const workspacePath=(destination:string,locale:Locale)=>destination.slice(locale.length+1);
+// Bookmark sign-in may resume a read-only report; do not expand the MFA allowlist.
+export function reportDestination(raw:string|undefined,locale:Locale){
+ if(!raw||raw.length>96)return;
+ const prefix=`/${locale}/`;
+ const path=raw.startsWith(prefix)?raw.slice(prefix.length-1):raw;
+ const parts=path.split('/');
+ if(parts[0]!==''||parts[1]!=='discover')return;
+ if((parts.length===3&&hasDemoReport(parts[2]))||
+    (parts.length===4&&parts[2]==='public'&&parts[3].length===36&&id.test(parts[3])))return `/${locale}${path}`;
+}
+export const signInDestination=(raw:string|undefined,locale:Locale)=>workspaceDestination(raw,locale)??reportDestination(raw,locale);
 export const workspaceReturnHeader='x-wakaply-workspace-return';
 export function mfaDestination(raw:string|undefined,locale:Locale){
  const path=workspaceDestination(raw,locale);
