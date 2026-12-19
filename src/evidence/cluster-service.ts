@@ -46,6 +46,13 @@ export type ClusterWorkbench={
 };
 export const loadClusterWorkbench=(user:Identity,country:string,period:string)=>scoped(user,async q=>
  (await q<{data:ClusterWorkbench}>('select wakaply.cluster_workbench($1,$2::date) as data',...scope.parse([country,period])))[0].data);
+export type ClusterPublication={
+ id:string;reason:'published'|'withheld'|'unconfirmed'|'threshold'|'openQuarter'|'claimed'|'stale'|'mixedTopic'|'self'|'disabled'|'ready';
+ statistics:null|{missingBudget:number;budgets:{currency:string;basis:'unit'|'total'|'hour'|'day';observations:number;median:string}[]};
+ reopen:boolean;proofs:{id:string;left:string;right:string}[]|null;
+};
+export const readClusterPublication=(user:Identity,country:string,period:string)=>scoped(user,async q=>
+ (await q<{data:ClusterPublication}>('select wakaply.cluster_publication_readiness($1,$2::date) as data',...scope.parse([country,period]))).map(row=>row.data));
 export const readOwnerClusterConsent=(user:Identity,source:string)=>scoped(user,async q=>
  (await q<{data:{revision:string;state:'missing'|'pending'|'approved'|'revoked'}|null}>(
   'select wakaply.cluster_owner_consent($1::uuid) as data',uuid.parse(source)))[0].data);

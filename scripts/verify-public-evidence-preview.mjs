@@ -13,6 +13,8 @@ import {executeClusterPlan} from '../src/evidence/cluster-engine.ts';
 // with loopback mock Supabase authentication for browser verification.
 const bin=process.argv[2];if(!bin)throw new Error('Specify the directory containing initdb.exe and postgres.exe');
 const clusters=process.argv.includes('--clusters');
+const clusterPublication=clusters&&process.argv.includes('--cluster-publication');
+const discovery=process.argv.includes('--discovery');
 mkdirSync('test-results',{recursive:true});
 const root=realpathSync('test-results'),sandbox=mkdtempSync(join(root,'phase341-db-'));
 const data=join(sandbox,'data'),pwfile=join(sandbox,'bootstrap');
@@ -71,7 +73,7 @@ try{
  for(const [index,user] of profiles.slice(1).entries()){
   const signal=(await as(user,tx=>saveDemandSignal(queryFor(tx),{
    key:randomUUID(),description:clusters?'Fictional cabinet with standardized requirements':`Fictional storage fixture ${index+1}`,category:'food',kind:'product',country:'NG',location:'Fixture district',
-   quantity:String(index+1),budget:String(410+index*35),currency:index===4?'USD':'NGN',budgetUnit:'unit',urgency:'soon',
+   quantity:String(index+1),budget:String(410+index*35),currency:index===4&&!discovery?'USD':'NGN',budgetUnit:'unit',urgency:'soon',
    language:clusters?'en':['en','fr','ar','he','zh'][index]??'en',visibility:'private',organization:'',processing:true,sharing:false
   },null,false)))[0].id;
   await seedAdmin`update wakaply.demand_signals set created_at='2024-10-12 00:00+00' where id=${signal}`;
@@ -79,14 +81,14 @@ try{
   const queue=(await as(admin,tx=>tx`select wakaply.evidence_admin('all') as data`))[0].data;
   const entry=queue.queue.find(item=>item.revision===contribution);
   await as(admin,tx=>tx`select wakaply.evidence_review(${entry.caseId},'approved','verified')`);
-  if(clusters&&index!==0){
+  if(clusters&&(index!==0||discovery)){
    await as(user,tx=>tx`select wakaply.cluster_consent(${contribution},true,'preserve','battery_only')`);
-   if(index<4)await as(admin,tx=>tx`select wakaply.cluster_review_projection(${contribution})`);
+   if(index<4||discovery)await as(admin,tx=>tx`select wakaply.cluster_review_projection(${contribution})`);
   }
   sources.push({user,signal,contribution});
  }
- if(!clusters)await seedAdmin`update wakaply.evidence_policy set enabled=true where singleton`;
- if(clusters){
+ if(!clusters||clusterPublication||discovery)await seedAdmin`update wakaply.evidence_policy set enabled=true where singleton`;
+ if(clusters&&!discovery){
   const entries=[
    ['Fictional portable food storage equipment','en','battery_only'],
    ['Conteneur fictif pour aliments','fr','battery_only'],
@@ -120,6 +122,12 @@ try{
   });
   if(outcome!=='completed'||calls!==2)throw Error('Isolated mocked cluster fixture did not complete');
  }
+ if(discovery){
+  const ids=sources.map(source=>source.contribution);
+  const [{id:groupId}]=await as(admin,tx=>tx`select wakaply.cluster_group_create(string_to_array(${ids.join(',')},',')::uuid[]) as id`);
+  await as(admin,tx=>tx`select wakaply.cluster_group_decide(${groupId},'confirm',0)`);
+  await as(admin,tx=>tx`select wakaply.cluster_publish(${groupId},1,'NG',${epoch}::date)`);
+ }
 
  mock=await listen(async(req,res)=>{
   res.setHeader('content-type','application/json');
@@ -138,14 +146,16 @@ try{
   ...process.env,NEXT_TELEMETRY_DISABLED:'1',WAKAPLY_DATABASE_URL:runtimeUrl,WAKAPLY_SESSION_KEY:randomBytes(32).toString('base64url'),
   WAKAPLY_AUTH_MODE:'supabase',SUPABASE_URL:origin(portOf(mock)),SUPABASE_PUBLISHABLE_KEY:'sb_publishable_isolated_mock',WAKAPLY_ORIGIN:webOrigin,
   WAKAPLY_AI_ENABLED:'off',WAKAPLY_INSIGHTS_ENABLED:'off',WAKAPLY_PUBLIC_CLUSTERING_ENABLED:'off',
-  WAKAPLY_PUBLIC_EVIDENCE_ENABLED:clusters?'off':'on',FIREWORKS_API_KEY:''
+  WAKAPLY_PUBLIC_EVIDENCE_ENABLED:clusters&&!clusterPublication&&!discovery?'off':'on',FIREWORKS_API_KEY:''
  });
  app.stdout.pipe(process.stdout);app.stderr.pipe(process.stderr);
  await ready(app,/Ready in/);
- const playwright=start(process.execPath,['node_modules/playwright/cli.js','test',clusters?'public-cluster-review.spec.ts':'public-evidence.spec.ts','--workers=1','--trace=off',
-  clusters?'--output=test-results/phase342b-browser':'--output=test-results/phase341-browser'],{
+ const playwright=start(process.execPath,['node_modules/playwright/cli.js','test',discovery?'discover-published.spec.ts':clusters?'public-cluster-review.spec.ts':'public-evidence.spec.ts','--workers=1','--trace=off',
+  discovery?'--output=test-results/phase343b-browser':clusterPublication?'--output=test-results/phase343a-browser':clusters?'--output=test-results/phase342b-browser':'--output=test-results/phase341-browser'],{
   ...process.env,PLAYWRIGHT_PUBLIC_EVIDENCE_ORIGIN:webOrigin,
   PLAYWRIGHT_CLUSTER_REVIEW:clusters?'on':'off',
+  PLAYWRIGHT_CLUSTER_PUBLICATION:clusterPublication?'on':'off',
+  PLAYWRIGHT_DISCOVERY:discovery?'on':'off',
   PLAYWRIGHT_PUBLIC_EVIDENCE_FIXTURE:JSON.stringify({admin:admin.email,contributor:contributor.email,source:sources[0].signal,topic,country:'NG',period:epoch})
  });
  playwright.stdout.pipe(process.stdout);playwright.stderr.pipe(process.stderr);

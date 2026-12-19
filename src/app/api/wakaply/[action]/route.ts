@@ -24,7 +24,9 @@ export const runtime='nodejs';
 const accountActions=new Set(['signup','signin','recover','verify','reset','signout','refresh','mfa-enroll','mfa-verify']);
 const languages=['en','zh','es','fr','ar','he','de','ko','ja'] as const;
 const authPages=new Set(['signup','signin','recover','verify','reset','mfa','invite']);
-const clusterActions=new Set(['cluster-run','cluster-projection','cluster-pair','cluster-group-create','cluster-group-review']);
+const clusterActions=new Set(['cluster-run','cluster-projection','cluster-pair','cluster-group-create','cluster-group-review',
+ 'cluster-publish','cluster-publication-reopen','cluster-proof-reject']);
+const clusterVersion=z.string().regex(/^(0|[1-9]\d{0,7})$/).transform(Number);
 const common=['key','description','category','kind','country','location','quantity','budget','currency','budgetUnit','urgency','language'];
 const checks=new Set(['invalid','consentRequired','lastOwner','noContact','chooseOrg','authFailed','verificationNeeded','forbidden','expired','unavailable','rateLimited','mfaInvalid']);
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
@@ -173,6 +175,19 @@ export async function POST(request:Request,{params}:{params:Promise<{action:stri
      if(get('decision')==='confirm'&&!checked('group-attestation'))throw new z.ZodError([]);
      await q('select wakaply.cluster_group_decide($1::uuid,$2,$3::int)',uuid.parse(edit),
       z.enum(['confirm','reject','reopen']).parse(get('decision')),z.string().regex(/^(0|[1-9]\d{0,7})$/).transform(Number).parse(get('version')));break;
+    case 'cluster-publish':{
+     if(!publicEvidenceEnabled()||!checked('confirm-publication'))throw new AuthFault('forbidden');
+     const [country,period]=clusterScope.parse([context.country,context.period]);
+     await q('select wakaply.cluster_publish($1::uuid,$2::int,$3::text,$4::date)',uuid.parse(edit),
+      clusterVersion.parse(get('version')),country,period);break;
+    }
+    case 'cluster-publication-reopen':
+     if(!checked('confirm-withdrawal'))throw new AuthFault('forbidden');
+     await q('select wakaply.cluster_reopen_publication($1::uuid,$2::int)',uuid.parse(edit),clusterVersion.parse(get('version')));break;
+    case 'cluster-proof-reject':
+     if(!checked('confirm-withdrawal'))throw new AuthFault('forbidden');
+     await q('select wakaply.cluster_reject_sealed_proof($1::uuid,$2::uuid,$3::int)',uuid.parse(edit),
+      uuid.parse(get('proof')),clusterVersion.parse(get('version')));break;
     case 'insight-consent':{
      const allow=z.enum(['allow','revoke']).parse(get('op'))==='allow';
      if(allow&&!checked('external-consent'))throw new z.ZodError([{code:'custom',path:[],message:'consentRequired'}]);

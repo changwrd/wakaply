@@ -2,6 +2,7 @@ import {expect,test,type Page} from '@playwright/test';
 const fixture=process.env.PLAYWRIGHT_CLUSTER_REVIEW==='on'&&process.env.PLAYWRIGHT_PUBLIC_EVIDENCE_FIXTURE
  ?JSON.parse(process.env.PLAYWRIGHT_PUBLIC_EVIDENCE_FIXTURE) as {admin:string;contributor:string;source:string;country:string;period:string}:null;
 const desk=(locale='en')=>`/${locale}/workspace/admin/clusters?country=${fixture?.country}&period=${fixture?.period}`;
+const publication=process.env.PLAYWRIGHT_CLUSTER_PUBLICATION==='on';
 async function signIn(page:Page,email:string){
  await page.context().clearCookies();await page.goto('/en/account/signin');
  await page.getByLabel('Email address').fill(email);
@@ -59,12 +60,27 @@ test('consent, descriptor approval, exact candidates, pair decisions and five-me
  await expect(page.getByRole('region',{name:'Audit history'})).toBeVisible();
  expect(await (await request.get('/api/evidence/findings')).json()).toEqual({findings:[]});
  await page.screenshot({path:info.outputPath('cluster-review-confirmed.png'),fullPage:true});
+ const publish=group.locator('form[action="/api/wakaply/cluster-publish"]');
+ if(publication){
+  await expect(group.getByText('Ready for publication review',{exact:false})).toBeVisible();
+  const check=publish.getByRole('checkbox');await expect(check).not.toBeChecked();await check.check();
+  await publish.getByRole('button',{name:'Publish sealed aggregate'}).click();
+  await expect(group.getByText('Aggregate readiness: Published',{exact:false})).toBeVisible();
+  const response=await request.get('/api/evidence/findings');
+  expect(response.headers()['cache-control']).toContain('no-store');
+  const {findings}=await response.json();expect(findings).toHaveLength(1);
+  expect(findings[0]).toMatchObject({topic:'food-storage',country:'NG',coverage:'5-9',calculation:'confirmed-cluster-country-quarter-v1',budget:null});
+  expect(Object.keys(findings[0]).sort()).toEqual(['id','topic','country','windowStart','windowEnd','coverage','reviewedOn','source','calculation','limitation','budget'].sort());
+  await page.screenshot({path:info.outputPath('cluster-publication.png'),fullPage:true});
+ }else await expect(publish).toHaveCount(0);
 
  await signIn(page,contributor);await page.goto(editor);
  await page.getByRole('button',{name:'Revoke permission'}).click();
  await expect(consent).toHaveCount(0);
  await signIn(page,admin);await page.goto(desk());
- await expect(group.getByText('Evidence changed; this decision no longer counts.')).toBeVisible();
+ await expect(group.getByText(publication?'The sealed finding is withheld and cannot be republished.':
+  'Evidence changed; this decision no longer counts.',{exact:false})).toBeVisible();
+ expect(await (await request.get('/api/evidence/findings')).json()).toEqual({findings:[]});
  await expect(group.getByText('Distinct contributors: 5')).toHaveCount(0);
 });
 test('Arabic and Hebrew cluster review remains usable at 320 px',async({page},info)=>{

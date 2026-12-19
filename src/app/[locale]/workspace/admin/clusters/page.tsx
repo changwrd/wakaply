@@ -9,7 +9,9 @@ import {workspaceIdentity,workspaceIsAdmin,hasAssignedAdminRole} from '@/phase2/
 import {mfaLink,workspaceDestination} from '@/phase2/workspace-return';
 import {evidenceText} from '@/evidence/copy';
 import {clusterText} from '@/evidence/cluster-copy';
-import {clusterScope,clusterSetup,loadClusterWorkbench,readClusterProjectionQueue,type ClusterWorkbench} from '@/evidence/cluster-service';
+import {clusterScope,clusterSetup,loadClusterWorkbench,readClusterProjectionQueue,readClusterPublication,type ClusterWorkbench} from '@/evidence/cluster-service';
+import {publicEvidenceEnabled} from '@/evidence/data';
+import {publicationText} from '@/evidence/publication-copy';
 import {clusterProjection} from '@/evidence/cluster-engine';
 import {facetText,insightText,presentationText} from '@/insights/copy';
 import {formatDecimal} from '@/insights/summary';
@@ -66,8 +68,8 @@ export default async function Page({params,searchParams}:{params:Promise<{locale
  const states={completed:'done',stale:'stale',budget:'budget',limited:'limited',unavailable:'unavailable',disabled:'disabled'} as const;
  const state=param(search,'state');
  const data=selected.success?await Promise.all([
-  loadClusterWorkbench(user,country,period),readClusterProjectionQueue(user,country,period)
- ]).then(([desk,queue])=>({desk,queue:pending.parse(queue)})).catch(()=>null):null;
+  loadClusterWorkbench(user,country,period),readClusterProjectionQueue(user,country,period),readClusterPublication(user,country,period)
+ ]).then(([desk,queue,publication])=>({desk,queue:pending.parse(queue),publication:new Map(publication.map(row=>[row.id,row]))})).catch(()=>null):null;
  const meta=<><FormMeta locale={locale} from="admin"/><input type="hidden" name="country" value={country}/>
   <input type="hidden" name="period" value={period}/><input type="hidden" name="returnTo" value={`/${locale}${pathname}?country=${country}&period=${period}`}/></>;
  const sourceMap=new Map(data?.desk.sources.map((row,index)=>[row.revision,{...row,number:index+1}]));
@@ -157,9 +159,36 @@ export default async function Page({params,searchParams}:{params:Promise<{locale
       <Check name="group-attestation" label={c('attest')} required/><Button>{c('prepare')}</Button>
      </form>}
     {!data.desk.groups.length&&<p>{t('noEntries')}</p>}
-    {data.desk.groups.map(group=><article key={group.id} className="phase-row">
+    {data.desk.groups.map(group=>{
+     const status=data.publication.get(group.id);
+     const reason=!publicEvidenceEnabled()&&status?.reason==='published'?'withheld':
+      !publicEvidenceEnabled()&&status?.reason==='ready'?'disabled':status?.reason;
+     const policy=(k:Parameters<typeof publicationText>[1])=>publicationText(locale,k);
+     const e=(k:Parameters<typeof evidenceText>[1])=>evidenceText(locale,k);
+     const groupMeta=<>{meta}<input type="hidden" name="id" value={group.id}/><input type="hidden" name="version" value={group.version}/></>;
+     const proofTitle=(id:string)=>{const row=sourceMap.get(id);return row?title(row):c('evidence');};
+     return <article key={group.id} className="phase-row">
      <h3>{group.state==='rejected'?t('rejected'):c(group.state)}</h3>
-     {!group.live?<p>{c('stale')}</p>:<>
+     {reason&&<p><strong>{e('aggregate')}:</strong> {reason==='ready'?e('ready'):reason==='published'?t('published'):
+       reason==='disabled'?e('off'):reason==='stale'?c('stale'):policy(reason)}</p>}
+     {reason==='ready'&&<form method="post" action="/api/wakaply/cluster-publish" className="phase-form">{groupMeta}
+      <Check name="confirm-publication" label={e('publishConfirm')} required/><Button>{e('publish')}</Button>
+     </form>}
+     {status?.reopen&&<form method="post" action="/api/wakaply/cluster-publication-reopen" className="phase-form">{groupMeta}
+      <Check name="confirm-withdrawal" label={policy('withdraw')} required/><Button>{i('reopen')}</Button>
+     </form>}
+     {reason==='published'&&Boolean(status?.proofs?.length)&&<details><summary>{policy('proofs')}</summary>
+      {status?.proofs?.map(proof=><form key={proof.id} method="post" action="/api/wakaply/cluster-proof-reject" className="phase-form phase-row">
+       {groupMeta}<input type="hidden" name="proof" value={proof.id}/>
+       <p>{proofTitle(proof.left)} / {proofTitle(proof.right)}</p>
+       <Check name="confirm-withdrawal" label={policy('withdraw')} required/><Button>{t('reject')}</Button>
+      </form>)}
+     </details>}
+     {status?.statistics&&group.state==='confirmed'&&<>
+      <p>{policy('missingBudget')}: {countFormat(locale,status.statistics.missingBudget)}</p>
+      {status.statistics.budgets.map(b=><p key={`${b.currency}:${b.basis}`}>{e('median')}: <bdi>{formatDecimal(locale,b.median,b.currency)}</bdi>{' · '}{t(b.basis)}{' · '}{countFormat(locale,b.observations)}</p>)}
+     </>}
+     {!group.live?(reason!=='published'&&reason!=='withheld'&&reason!=='stale'&&<p>{c('stale')}</p>):<>
       <p>{c('contributors')}: {countFormat(locale,group.members.length)}</p>
       <div className="cluster-comparison">{group.members.map(id=>{const row=sourceMap.get(id);return row?.descriptor&&<div key={id}>
        <h4>{title(row)}</h4><Descriptors locale={locale} value={row.descriptor} language={row.language}/>
@@ -175,7 +204,7 @@ export default async function Page({params,searchParams}:{params:Promise<{locale
        </>:<button type="submit" className="button secondary" name="decision" value="reopen">{i('reopen')}</button>}</div>
       </form>}
      </>}
-    </article>)}
+    </article>;})}
    </section>
    <section aria-labelledby="cluster-audit" className="cluster-section">
     <h2 id="cluster-audit">{t('audit')}</h2>

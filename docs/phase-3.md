@@ -481,3 +481,45 @@ npm.cmd run auth:preview -- C:\path\to\postgresql\bin
 ```
 
 Verification: 98 unit tests, TypeScript, ESLint, the Webpack production build, and 10 Chromium scenarios passed. The preview harness uses a disposable PostgreSQL instance, fictional accounts and loopback mock Supabase with AI and publication off. Tests covered enrollment, duplicate prevention, incorrect and expired codes, OAuth/CSRF regressions, recovery/reset, localized protected return, and desktop/tablet/375/320 px layouts including Arabic and Hebrew MFA. Captures are in `test-results/phase342c-browser/`. The enrollment image is a mock; a real authenticator scan and live Supabase/Google were not exercised.
+
+## Phase 3.4.3A — Confirmed cluster publication integration
+
+The operator confirmed migrations 0013 and 0014 applied to local development/test and 16 database tests passed. Migration **0015** (`0015_confirmed_cluster_publication.sql`) adds the cluster binding on the existing frozen finding, a single internal sealing writer shared by legacy and cluster publication, cluster-aware eligibility checks, publication readiness reasons, and guarded reopen/reject actions. Earlier migrations are unchanged. No public discovery redesign was made.
+
+- Readiness is visible in `http://localhost:3001/en/workspace/admin/clusters?country=NG&period=2024-10-01` (Arabic/Hebrew via `/ar` and `/he`). Confirmed groups are evaluated against the same policy, five-distinct-contributor threshold, closed UTC quarter, one-topic bucket, self-review/publication exclusion, and existing cohort claim checks. Reasons are localized: unconfirmed, threshold, open quarter, claimed, stale, mixed topic, self, disabled, ready, published, or withheld. Four-contributor groups remain private; five can become ready. Related, uncertain, rejected, and unconfirmed pairs never qualify.
+- Publication requires an explicit checkbox and an MFA-verified administrator distinct from all group contributors. Both `WAKAPLY_PUBLIC_EVIDENCE_ENABLED=on` and the existing database policy are required. Confirmation alone publishes nothing. Legacy and cluster publication share the same transaction lock, claim checks, finding table uniqueness, and frozen membership table, so they cannot double count or publish overlapping cohorts. A sealed cluster keeps its original cohort even if read-time verification differs.
+- `evidence_seal` uses the existing exact `numeric` median and budget-band rules, currency/basis separation, missing-budget coverage, and five-observation budget threshold. The public API keeps its closed allowlist; cluster findings add only the approved calculation version and never expose cluster, source, or contributor IDs.
+- Read-time eligibility rechecks policy, publication state, all sealed members, and the exact current cluster confirmation version and direct all-pairs proofs. Withdrawal, material edits, moderation reversal, consent changes, rejected supporting pairs, or a reopened confirmation hide the finding. The public read does not release the sealed cohort. Reopening or rejecting after publication is explicit and audited; it cannot make the same release publishable again. A sealed cohort can never be republished under another path.
+
+```powershell
+# Disposable verification (migrations 0001–0015, fictional fixtures)
+npm.cmd run evidence:preview -- C:\path\to\postgresql\bin --clusters --cluster-publication
+
+# Operator only, when authorized; never run automatically
+npm.cmd run db:migrate -- --test
+npm.cmd run db:migrate
+```
+
+Limitations: cluster publication is exact bucket-and-quarter frozen evidence, not semantic discovery or a public report UI. Group sizes remain 3–8 and only one frozen finding per topic/country/quarter is allowed. A reopened or invalidated release stays withheld permanently; the cohort is not released for automatic replacement. The browser check uses mocked Supabase and fictional data with AI off. Live provider/account behavior and production readiness were not tested.
+
+Verification: 99 unit tests, 17 real PostgreSQL tests on a fresh disposable instance (migrations 0001–0015), TypeScript, ESLint, the Webpack production build, and three authenticated Chromium scenarios passed. The browser harness confirmed five-contributor readiness, explicit publication, sanitized public output, withdrawal suppression, and Arabic/Hebrew at 320 px. Captures are in `test-results/phase343a-browser/`.
+
+## Phase 3.4.3B — Public demand discovery
+
+No migration was required. The existing `/discover` route now keeps two clearly separated views: the default **Explore examples** view retains the existing fictional catalog and every demonstration label, while `?view=published` uses `wakaply.evidence_public()` through the existing sanitized evidence service as the authoritative source of genuine published findings. Fictional and published findings are never combined in counts, filters, search results, or reports.
+
+- Published demand filters use only approved projection fields plus the fixed controlled-topic taxonomy: localized topic search, country, category, demand type, UTC reporting quarter, and sorting by recent quarter, oldest quarter, or largest contributor band. Filters are encoded in the URL, active filters have individual clear links, a clear-all link restores the published view, and browser back/forward navigation works through ordinary GET navigation.
+- Finding cards and `/discover/published/[id]` show only the approved topic, country, reporting period, coarse contributor band, compatible stated-budget band or missing-budget notice, calculation method, review date, source classification, limitation text, and privacy note. They never expose original wording, identities, internal cluster/source IDs, precise locations, or individual submissions. Published findings remain read through the live eligibility checks, so withdrawal, edits, moderation reversal, pair invalidation, and reopening suppress them from discovery immediately.
+- The genuine empty state explains that findings require consent, moderation, cluster review, and explicit publication and offers a prominent Explore fictional examples action. The filtered-empty state offers clear filters. The existing `/discover/public` individual-request route and its links remain available as a separate legacy surface.
+
+Local previews: `http://localhost:3001/en/discover`, `http://localhost:3001/en/discover?view=published`, and `/ar/` or `/he/` equivalents. Public findings appear only when both publication switches are deliberately enabled and a finding is currently eligible.
+
+```powershell
+npm.cmd test
+npm.cmd run typecheck
+npm.cmd run lint
+npm.cmd run build -- --webpack
+npm.cmd run evidence:preview -- C:\path\to\postgresql\bin --clusters --discovery
+```
+
+Verification: 102 unit tests, 17 disposable PostgreSQL integration tests, TypeScript, ESLint, the Webpack production build, and 3 isolated discovery Chromium scenarios passed; 12 existing navigation/phase-one Chromium regression tests also passed. Discovery captures are in `test-results/phase343b-browser/`. The browser verification used fictional fixtures, disposable PostgreSQL, and mocked Supabase with AI and publication switches controlled by the harness. No live publication, production search service, interactive report, map, or geographic visualization was implemented.

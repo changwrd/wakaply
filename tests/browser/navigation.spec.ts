@@ -1,5 +1,57 @@
 import {expect,test} from '@playwright/test';
 
+test('example country options match SSR despite different browser region data',async({page,browser,baseURL})=>{
+ const problems:string[]=[];
+ page.on('pageerror',error=>problems.push(error.message));
+ page.on('console',message=>{
+  if(/hydrat|did not match|server.rendered|minified react error #(?:418|423|425)/i.test(message.text()))problems.push(message.text());
+ });
+ // Simulate the alternate English region name that sorts before Mexico, rather
+ // than relying on the installed Chromium and Node having different ICU data.
+ await page.addInitScript(()=>{
+  const original=Intl.DisplayNames.prototype.of;
+  Intl.DisplayNames.prototype.of=function(code){
+   const {locale,type}=this.resolvedOptions();
+   return type==='region'&&locale.startsWith('en')&&code==='KR'?'Korea':original.call(this,code);
+  };
+ });
+ const options=async (tab:typeof page)=>tab.locator('.filters select').first().locator('option')
+  .evaluateAll(elements=>elements.map(element=>[(element as HTMLOptionElement).value,element.textContent]));
+ const server=await browser.newContext({baseURL,javaScriptEnabled:false});
+ try{
+  const ssr=await server.newPage();
+  for(const locale of ['en','zh','es','fr','ar','he','de','ko','ja']){
+   const route=`/${locale}/discover`;
+   await ssr.goto(route);
+   const expected=await options(ssr);
+   expect(expected.find(([code])=>code==='KR')).toBeDefined();
+   await page.goto(route);
+   // A working filter proves the client has hydrated before we compare.
+   const select=page.locator('.filters select').first();
+   const filterAfterHydration=()=>expect(async()=>{
+    await select.selectOption('KR');
+    expect(await page.locator('.report-grid .report-card').count()).toBe(1);
+   }).toPass({timeout:15000});
+   await filterAfterHydration();
+   expect(problems).toEqual([]);
+   expect(await options(page)).toEqual(expected);
+   if(locale==='en'){
+    await page.reload();
+    await filterAfterHydration();
+    expect(await options(page)).toEqual(expected);
+    await page.evaluate(()=>document.documentElement.dataset.hydrationProbe='same-document');
+    await page.locator('.demand-switch a').filter({hasText:'Published demand'}).click();
+    await expect(page).toHaveURL(/view=published/);
+    await page.locator('.demand-switch a').filter({hasText:'Explore examples'}).click();
+    await expect(select).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-hydration-probe','same-document');
+    expect(await options(page)).toEqual(expected);
+   }
+  }
+ }finally{await server.close();}
+ expect(problems).toEqual([]);
+});
+
 test('repeated route and locale transitions do not emit a React suspension error',async({page})=>{
  const problems:string[]=[];
  page.on('pageerror',error=>problems.push(error.message));

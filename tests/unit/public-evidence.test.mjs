@@ -4,6 +4,7 @@ import {locales} from '../../src/i18n/locales.ts';
 import {copy,evidenceText} from '../../src/evidence/copy.ts';
 import {evidenceTopics,evidenceStates,evidenceReasons,eligibilityCodes} from '../../src/evidence/model.ts';
 import {evidenceFindingsResponse} from '../../src/evidence/http.ts';
+import {publicationCopy,publicationText} from '../../src/evidence/publication-copy.ts';
 
 test('public evidence interface copy is populated for all nine languages',()=>{
  for(const locale of locales){
@@ -40,4 +41,8 @@ test('published evidence is projected without raw source records and provider fa
  assert.deepEqual((await malformed.json()).findings,[finding]);
  const failed=await evidenceFindingsResponse(async()=>{throw Error('internal projection failure');},()=>true);
  assert.deepEqual(await failed.json(),{findings:[]});
+});
+test('cluster publication readiness copy is complete in all nine languages',()=>{
+ for(const locale of locales)for(const key of Object.keys(publicationCopy))
+  assert.ok(publicationText(locale,key).trim());
 });

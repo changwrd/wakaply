@@ -219,3 +219,15 @@ The manually installed dependency tree and lockfile were available. Verified ver
 - Refined sign-in, registration, recovery and reset, and added localized authenticator setup, verification, failure and success states. Added an accessible single-field six-digit control and safe return navigation from administration.
 - Kept provider factor IDs server-side, added a short-lived encrypted account-bound enrollment cookie and inline QR/manual setup, prevented duplicate enrollment without deleting factors, and rechecked the same identity and AAL2 before rotating the session. Existing CSRF, rate limiting, refresh and database administration guards remain in force.
 - Verified 98 unit tests, TypeScript, ESLint, Webpack build, and 10 Chromium scenarios. Authentication used disposable PostgreSQL and a loopback mock provider; captures are in `test-results/phase342c-browser/`. No migration for this phase, change to `.env.local`, existing account/factor/role change, activation, publication or deployment.
+
+## December 19, 2026 — Phase 3.4.3A confirmed cluster publication
+
+- Operator confirmed migrations 0013 and 0014 applied to local development/test and all 16 database tests passed. Added checksum-tracked migration 0015 for cluster-to-finding linkage, shared sealing, readiness, and guarded post-publication invalidation; no earlier migration was edited.
+- Confirmed five-member groups can enter the existing frozen publication workflow with the existing thresholds, policy switch, MFA and non-self checks, exact decimal budget rules, and sanitized public projection. Legacy and cluster paths share cohort claims and uniqueness. Confirmation never publishes; withdrawal, edits, moderation reversal, pair rejection, and reopen suppress public reads.
+- Verified 99 unit tests, 17 disposable PostgreSQL tests, TypeScript, ESLint, Webpack production build, and three Chromium scenarios using fictional fixtures and mocked authentication. Captures: `test-results/phase343a-browser/`. No AI activation, live publication, real account/evidence change, deployment, commit or push occurred.
+
+## December 19, 2026 — Phase 3.4.3B public demand discovery
+
+- Reworked `/discover` into separate `Explore examples` and `Published demand` experiences. The default fictional catalog and labels are preserved; `?view=published` reads only the sanitized public evidence projection through the existing service.
+- Added approved-field filtering and sorting with shareable URLs, active-filter chips, clear-all controls, result counts, honest empty/filtered-empty states, report detail pages, and live withdrawal/invalidation behavior. No private wording, identities, internal IDs, locations, or individual submissions are exposed.
+- Verified 102 unit tests, 17 disposable PostgreSQL integration tests, 3 isolated discovery Chromium scenarios, and 12 existing discovery/navigation Chromium regressions; TypeScript, ESLint, and the Webpack production build passed. Screenshots: `test-results/phase343b-browser/`. No migration, `.env.local` change, AI activation, live publication, existing record change, deployment, commit, or push occurred.
