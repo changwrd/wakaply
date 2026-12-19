@@ -7,6 +7,11 @@ import {evidenceText} from './copy';
 import {discoveryText} from './discovery-copy';
 import {categoryLabel,kindLabel,filterPublishedFindings,periodLabel,coverageLabel,budgetBandLabel,calculationLabel,periodOptions,topicMeta,type PublishedFilters,type PublishedDemand} from './discovery';
 import type {PublicFinding} from './model';
+import {DemandGeography} from '@/components/demand-geography';
+import {countryTiles} from '@/domain/report-intelligence';
+import {geographyLabels} from './report-labels';
+import {reportText} from './report-copy';
+import {PublishedBudget,Interpretation} from './report-panels';
 
 const categoryValues=['food','mobility','home','work','other'] as const;
 const kindValues=['product','item','service'] as const;
@@ -42,6 +47,7 @@ export function PublishedDemandExplorer({locale,data,filters}:{locale:Locale;dat
  const countries=[...new Set(data.findings.map(finding=>finding.country))].sort((a,b)=>countryName(locale,a).localeCompare(countryName(locale,b),locale));
  const periods=periodOptions(data.findings);
  const results=filterPublishedFindings(data.findings,filters,locale);
+ const tiles=countryTiles(filterPublishedFindings(data.findings,{...filters,country:''},locale),countries.map(code=>({code,label:countryName(locale,code)})));
  const active=activeFilters(locale,filters,data.findings);
  const hasFilters=Boolean(filters.q||filters.country||filters.category||filters.kind||filters.period);
  const clearHref=queryString({q:'',country:'',category:'',kind:'',period:'',sort:filters.sort});
@@ -51,6 +57,8 @@ export function PublishedDemandExplorer({locale,data,filters}:{locale:Locale;dat
   {!data.failed&&!data.findings.length&&<div className="empty demand-empty"><h2>{d('publishedEmpty')}</h2><p>{d('publishedEmptyDesc')}</p>
    <Link className="button primary" href="/discover">{d('exploreExamplesCta')}</Link>
    <Link className="text-link" href="/discover/public">{d('individualPublic')}</Link></div>}
+  {!data.failed&&data.findings.length>0&&<DemandGeography locale={locale} labels={geographyLabels(locale,'published')} selected={filters.country}
+   tiles={tiles} links={Object.fromEntries(['',...tiles.map(tile=>tile.code)].map(country=>[country,`/${locale}${queryString(filters,{country})}`]))}/>}
   {!data.failed&&data.findings.length>0&&<>
    <form className="filter-panel demand-filters" method="get" action={`/${locale}/discover`}>
     <input type="hidden" name="view" value="published"/>
@@ -69,12 +77,12 @@ export function PublishedDemandExplorer({locale,data,filters}:{locale:Locale;dat
     <h2>{e(finding.topic)}</h2><p className="place">{countryName(locale,finding.country)} · {periodLabel(locale,finding)}</p>
     <dl className="demand-facts">
      <div><dt>{d('contributors')}</dt><dd>{coverageLabel(locale,finding)}</dd></div>
-     <div><dt>{d('budgetBand')}</dt><dd>{budgetBandLabel(locale,finding)??t('noBudget')}</dd></div>
+    <div><dt>{d('budgetBand')}</dt><dd>{finding.budget?<><bdi>{budgetBandLabel(locale,finding)}</bdi> · {t(finding.budget.basis)}</>:reportText(locale,'unavailable')}</dd></div>
      <div><dt>{d('method')}</dt><dd>{calculationLabel(locale,finding)}</dd></div>
      <div><dt>{d('reviewedOn')}</dt><dd><time dateTime={finding.reviewedOn}>{dateFormat(locale,finding.reviewedOn)}</time></dd></div>
     </dl>
     <p className="demand-limitation">{d('limitationStated')}</p>
-    <Link className="text-link" href={`/discover/published/${finding.id}`}>{d('viewFinding')} →</Link>
+    <Link className="text-link" prefetch={false} href={`/discover/published/${finding.id}`}>{d('viewFinding')} →</Link>
    </article>)}</div>:<div className="empty demand-empty"><h2>{d('noFiltered')}</h2><p>{d('noFilteredDesc')}</p><Link className="button secondary" href={clearHref}>{t('clear')}</Link></div>}
    <p className="phase-hint demand-privacy">{d('privacyNote')}</p>
    <Link className="text-link" href="/discover/public">{d('individualPublic')}</Link>
@@ -83,16 +91,23 @@ export function PublishedDemandExplorer({locale,data,filters}:{locale:Locale;dat
 }
 export function PublishedFindingReport({locale,finding}:{locale:Locale;finding:PublicFinding}){
  const t=textFor(locale),d=(key:Parameters<typeof discoveryText>[1])=>discoveryText(locale,key),e=(key:Parameters<typeof evidenceText>[1])=>evidenceText(locale,key);
+ const r=(key:Parameters<typeof reportText>[1])=>reportText(locale,key);
  return <article className="wrap page-section demand-report">
-  <Link className="text-link" href="/discover?view=published">{d('backToPublished')}</Link>
-  <header className="demand-header"><p className="kicker marker">{d('publishedBadge')} · {categoryLabel(locale,topicMeta[finding.topic].category)} · {kindLabel(locale,topicMeta[finding.topic].kind)}</p><h1>{e(finding.topic)}</h1><p className="lede">{countryName(locale,finding.country)} · {periodLabel(locale,finding)}</p></header>
-  <dl className="demand-report-facts">
-   <div><dt>{d('contributors')}</dt><dd>{coverageLabel(locale,finding)}</dd></div>
-   <div><dt>{d('budgetBand')}</dt><dd>{budgetBandLabel(locale,finding)??t('noBudget')}</dd></div>
+  <Link className="text-link" prefetch={false} href="/discover?view=published">{d('backToPublished')}</Link>
+  <header className="demand-header"><p className="kicker marker">{d('publishedBadge')} · {categoryLabel(locale,topicMeta[finding.topic].category)} · {kindLabel(locale,topicMeta[finding.topic].kind)}</p><h1>{e(finding.topic)}</h1>
+   <p className="lede">{t('country')}: {countryName(locale,finding.country)} · {d('period')}: <bdi>{periodLabel(locale,finding)}</bdi></p>
+  </header>
+  <nav className="section-nav" aria-label={t('report')}>
+   <a href="#report-evidence">{r('evidence')}</a><a href="#report-budget">{r('budget')}</a><a href="#report-interpretation">{r('interpretation')}</a>
+  </nav>
+  <section id="report-evidence" className="report-section"><h2>{r('evidence')}</h2><dl className="demand-report-facts">
+   <div><dt>{d('contributors')}</dt><dd><bdi>{coverageLabel(locale,finding)}</bdi></dd></div>
    <div><dt>{d('reviewedOn')}</dt><dd><time dateTime={finding.reviewedOn}>{dateFormat(locale,finding.reviewedOn)}</time></dd></div>
    <div><dt>{d('method')}</dt><dd>{calculationLabel(locale,finding)}</dd></div>
    <div><dt>{t('source')}</dt><dd>{d('firstParty')}</dd></div>
-  </dl>
-  <section className="form-box phase-form"><h2>{t('limitations')}</h2><p>{d('limitationStated')}</p><p className="phase-hint">{d('privacyNote')}</p></section>
+  </dl><p className="phase-hint">{d('privacyNote')}</p><p>{d('limitationStated')}</p></section>
+  <PublishedBudget locale={locale} budget={finding.budget}/>
+  <Interpretation locale={locale} fictional={false}/>
+  <Link className="button secondary report-next" prefetch={false} href={`/discover?view=published&country=${encodeURIComponent(finding.country)}`}>{r('browseCountry')}</Link>
  </article>;
 }

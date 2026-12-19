@@ -7,6 +7,7 @@ import {param,type Search} from '@/phase2/ui';
 import {loadPublishedDemand,type PublishedFilters} from '@/evidence/discovery';
 import {DiscoveryNav,PublishedDemandExplorer} from '@/evidence/discovery-ui';
 import {countryName} from '@/services/explore';
+import {geographyLabels} from '@/evidence/report-labels';
 export const dynamic='force-dynamic';
 export default async function Page({params,searchParams}:{params:Promise<{locale:string}>;searchParams:Promise<Search>}){
  const {locale}=await params;if(!isLocale(locale))notFound();setRequestLocale(locale);
@@ -16,7 +17,9 @@ export default async function Page({params,searchParams}:{params:Promise<{locale
   // Resolve locale data on the server only; browser ICU rules can differ.
   const regions=[...new Set(reports.map(report=>report.country))].map(code=>({code,label:countryName(locale,code)}))
    .sort((a,b)=>collator.compare(a.label,b.label)||(a.code<b.code?-1:a.code>b.code?1:0));
-  return <><div className="wrap demand-switch-wrap"><DiscoveryNav locale={locale} view="examples"/></div><Discover reports={reports} regions={regions}/></>;
+  const code=param(search,'country').trim();
+  return <><div className="wrap demand-switch-wrap"><DiscoveryNav locale={locale} view="examples"/></div><Discover key={`${locale}:${code}`} reports={reports} regions={regions}
+   initialCountry={regions.some(region=>region.code===code)?code:''} geography={geographyLabels(locale,'examples')}/></>;
  }
  const rawSort=param(search,'sort'),sort=rawSort==='oldest'||rawSort==='coverage'?rawSort:'recent';
  const filters:PublishedFilters={q:param(search,'q').trim().slice(0,100),country:param(search,'country').trim().slice(0,2),

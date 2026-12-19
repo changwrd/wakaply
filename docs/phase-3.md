@@ -523,3 +523,22 @@ npm.cmd run evidence:preview -- C:\path\to\postgresql\bin --clusters --discovery
 ```
 
 Verification: 102 unit tests, 17 disposable PostgreSQL integration tests, TypeScript, ESLint, the Webpack production build, and 3 isolated discovery Chromium scenarios passed; 12 existing navigation/phase-one Chromium regression tests also passed. Discovery captures are in `test-results/phase343b-browser/`. The browser verification used fictional fixtures, disposable PostgreSQL, and mocked Supabase with AI and publication switches controlled by the harness. No live publication, production search service, interactive report, map, or geographic visualization was implemented.
+
+## Phase 3.4.3C — Interactive reports and geographic discovery
+
+- Discover uses a local, simplified Miller-projection SVG world map (jVectorMap World boundary paths; attribution in `public/world-map-notice.txt`). It makes no tile, geocoding or map-service requests. Only countries with evidence in the current view and other filters are actionable. Hover and focus identify the country and count **displayed published findings or fictional reports**, not submissions or contributors. Neutral shading means no evidence is displayed, not that demand is absent. Very small territories without shapes remain selectable from the localized country list when they have evidence. Published controls preserve filters in links; example controls update the existing country filter in place. Country labels and option order are resolved on the server to avoid browser ICU hydration differences.
+- Reports organize scope, evidence, budgets, interpretation and next actions while keeping the existing fictional evidence map, challenge, simulator and bookmarks. Published reports display only sanitized, currently eligible aggregate evidence. Reporting periods display the final covered month rather than the exclusive quarter-end boundary. No raw published submissions, inferred locations, new counts, or estimates of market size are added.
+- Published budget visuals show the published band containing the compatible median, with its stated currency and budget basis; they do not depict individual amounts or a distribution. A missing band can mean missing data or suppression. Fictional observations are shown separately by currency with explicit missing coverage and no assumption of unit comparability. The simulator divides the proposed price by one or three units using integer decimal arithmetic, rounds once to the currency's minor unit, and is not a purchase, revenue, profit or delivery-cost estimate.
+- Local: `http://localhost:3001/en/discover`, `http://localhost:3001/en/discover?view=published`, and `http://localhost:3001/en/discover/shared-cold-storage`. Published finding reports are reachable from eligible listings; when publication is off, the published view is empty. No migration or new dependency is required.
+
+```powershell
+npm.cmd test
+npm.cmd run typecheck
+npm.cmd run lint
+npm.cmd run build -- --webpack
+npm.cmd run evidence:preview -- C:\path\to\postgresql\bin --clusters --discovery --reports
+```
+
+The preview harness uses only disposable PostgreSQL and fictional data, with mock authentication and no provider calls. Its local publication settings do not affect existing databases or the normal application.
+
+Verification: 105 unit tests, 17 disposable PostgreSQL integration tests, 4 isolated Playwright discovery/report scenarios, and 13 existing navigation and Phase 1 Playwright regressions passed. TypeScript, ESLint and the Webpack production build passed. Playwright covered country selection by keyboard, report/budget rendering, withdrawal on the list and direct report URL, Arabic/Hebrew RTL, and 768/375/320 px layouts. Screenshots are in `test-results/phase343c-browser/`.

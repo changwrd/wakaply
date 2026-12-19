@@ -231,3 +231,12 @@ The manually installed dependency tree and lockfile were available. Verified ver
 - Reworked `/discover` into separate `Explore examples` and `Published demand` experiences. The default fictional catalog and labels are preserved; `?view=published` reads only the sanitized public evidence projection through the existing service.
 - Added approved-field filtering and sorting with shareable URLs, active-filter chips, clear-all controls, result counts, honest empty/filtered-empty states, report detail pages, and live withdrawal/invalidation behavior. No private wording, identities, internal IDs, locations, or individual submissions are exposed.
 - Verified 102 unit tests, 17 disposable PostgreSQL integration tests, 3 isolated discovery Chromium scenarios, and 12 existing discovery/navigation Chromium regressions; TypeScript, ESLint, and the Webpack production build passed. Screenshots: `test-results/phase343b-browser/`. No migration, `.env.local` change, AI activation, live publication, existing record change, deployment, commit, or push occurred.
+## Phase 3.4.3C — Interactive reports and geography
+
+- Added a local schematic country selector to both isolated discovery views, compact reports with interpretation and next actions, privacy-safe budget band and fictional budget visuals, and an exact decimal scenario calculator. Existing report, evidence and bookmark routes remain intact.
+- Verified 105 unit tests, 17 disposable PostgreSQL tests, 4 isolated discovery/report and 13 navigation/Phase 1 Playwright checks, TypeScript, ESLint and Webpack build. Captures: `test-results/phase343c-browser/`. No new dependencies, migrations, live publication, inference, or existing-data changes.
+
+### Phase 3.4.3C map refinement
+
+- Replaced the region-button schematic with locally bundled Miller-projection SVG country boundaries, a localized legend and readout, keyboard and pointer selection, reset, and an alternative country list. Map counts are counts of reports/findings in the current source only. No database or provider changes.
+- Verification: 106 unit tests, TypeScript, ESLint, Webpack production build and 7 database-free Chromium tests. Hydration was checked in all nine locales with simulated browser ICU differences; touch layout was checked at 768, 375 and 320 px, including Arabic and Hebrew. Four published-fixture tests were skipped to leave databases and publication untouched. Screenshots: `test-results/phase343c-browser/world-map/`.

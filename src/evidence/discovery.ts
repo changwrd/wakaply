@@ -55,7 +55,8 @@ export function filterPublishedFindings(findings:readonly PublicFinding[],filter
 }
 export function periodLabel(locale:Locale,finding:PublicFinding){
  const format=new Intl.DateTimeFormat(locale,{year:'numeric',month:'short',timeZone:'UTC'});
- return `${format.format(new Date(`${finding.windowStart}T00:00:00Z`))} – ${format.format(new Date(`${finding.windowEnd}T00:00:00Z`))}`;
+ // The feed stores an exclusive end. Display the final covered month.
+ return format.formatRange(new Date(`${finding.windowStart}T00:00:00Z`),new Date(Date.parse(`${finding.windowEnd}T00:00:00Z`)-1));
 }
 export function coverageLabel(locale:Locale,finding:PublicFinding){
  return countFormat(locale,Number(finding.coverage.split('-')[0].replace('+',''))) +

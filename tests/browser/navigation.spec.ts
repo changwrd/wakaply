@@ -17,6 +17,8 @@ test('example country options match SSR despite different browser region data',a
  });
  const options=async (tab:typeof page)=>tab.locator('.filters select').first().locator('option')
   .evaluateAll(elements=>elements.map(element=>[(element as HTMLOptionElement).value,element.textContent]));
+ const mapOptions=(tab:typeof page)=>tab.locator('.geo-world .geo-hit')
+  .evaluateAll(elements=>elements.map(element=>[element.getAttribute('data-country'),element.getAttribute('aria-label')]));
  const server=await browser.newContext({baseURL,javaScriptEnabled:false});
  try{
   const ssr=await server.newPage();
@@ -24,6 +26,8 @@ test('example country options match SSR despite different browser region data',a
    const route=`/${locale}/discover`;
    await ssr.goto(route);
    const expected=await options(ssr);
+   const expectedMap=await mapOptions(ssr);
+   expect(expectedMap.find(([code])=>code==='KR')?.[1]).toContain(expected.find(([code])=>code==='KR')?.[1]??'missing locale label');
    expect(expected.find(([code])=>code==='KR')).toBeDefined();
    await page.goto(route);
    // A working filter proves the client has hydrated before we compare.
@@ -35,10 +39,12 @@ test('example country options match SSR despite different browser region data',a
    await filterAfterHydration();
    expect(problems).toEqual([]);
    expect(await options(page)).toEqual(expected);
+   expect(await mapOptions(page)).toEqual(expectedMap);
    if(locale==='en'){
     await page.reload();
     await filterAfterHydration();
     expect(await options(page)).toEqual(expected);
+    expect(await mapOptions(page)).toEqual(expectedMap);
     await page.evaluate(()=>document.documentElement.dataset.hydrationProbe='same-document');
     await page.locator('.demand-switch a').filter({hasText:'Published demand'}).click();
     await expect(page).toHaveURL(/view=published/);
@@ -46,10 +52,66 @@ test('example country options match SSR despite different browser region data',a
     await expect(select).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-hydration-probe','same-document');
     expect(await options(page)).toEqual(expected);
+    expect(await mapOptions(page)).toEqual(expectedMap);
    }
   }
  }finally{await server.close();}
  expect(problems).toEqual([]);
+});
+
+test('world map highlights only fictional results, supports hover, keyboard selection and reset',async({page},info)=>{
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await page.goto('/en/discover');
+ const map=page.locator('.geo-world'),geo=page.getByRole('region',{name:'Demand by country'});
+ await expect(map).toBeVisible();
+ expect(await map.locator('path').count()).toBeGreaterThan(170);
+ const germany=map.getByRole('button',{name:/^Germany — Fictional reports: 1$/});
+ await germany.locator('path').hover();
+ await expect(geo.locator('.geo-readout')).toContainText('Germany');
+ await expect(geo.locator('.geo-readout')).toContainText('Fictional reports: 1');
+ await map.locator('path[data-country="LY"]').hover();
+ await expect(geo.locator('.geo-readout')).toContainText('Libya');
+ await expect(geo.locator('.geo-readout')).toContainText('No evidence shown in this view');
+ await expect(async()=>{
+  await germany.press('Space');
+  await expect(page.locator('.filters select').first()).toHaveValue('DE',{timeout:750});
+ }).toPass();
+ await expect(germany).toHaveAttribute('aria-pressed','true');
+ await expect(page.getByRole('status')).toContainText('1');
+ await page.screenshot({path:info.outputPath('world-map-desktop.png'),fullPage:true});
+ await geo.getByRole('button',{name:'All',exact:true}).press('Enter');
+ await expect(page.locator('.filters select').first()).toHaveValue('');
+ await geo.locator('summary').press('Enter');
+ await geo.locator('.geo-list').getByRole('button',{name:/Germany.*Fictional reports: 1/}).click();
+ await expect(page.locator('.filters select').first()).toHaveValue('DE');
+ await page.locator('#search').fill('no such report is available here');
+ await expect(map).toHaveCount(0);
+ await expect(geo).toContainText('No countries are available for these results.');
+ await page.getByRole('link',{name:'Published demand',exact:true}).click();
+ await expect(page.locator('.geo-world .geo-hit[data-country="DE"]')).toHaveCount(0);
+ await expect(page.getByRole('heading',{name:'No published demand findings yet'})).toBeVisible();
+ await expect(page.getByRole('link',{name:'Explore fictional examples',exact:true})).toBeVisible();
+});
+
+test.describe('touch layout',()=>{
+ test.use({hasTouch:true});
+ test('world map and country list fit tablet and mobile RTL',async({page},info)=>{
+  for(const [locale,width,dir] of [['en',768,'ltr'],['ar',375,'rtl'],['he',320,'rtl']] as const){
+   await page.setViewportSize({width,height:860});
+   await page.goto(`/${locale}/discover`);
+   const map=page.locator('.geo-world');
+   await expect(map).toHaveCSS('direction','ltr');
+   await expect(page.locator('html')).toHaveAttribute('dir',dir);
+   await expect(async()=>{
+    await map.locator('.geo-hit[data-country="DE"] path').tap();
+    await expect(page.locator('.filters select').first()).toHaveValue('DE',{timeout:750});
+   }).toPass();
+   await page.locator('.geo-list summary').tap();
+   await expect(page.locator('.geo-list button').first()).toBeVisible();
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+   await page.screenshot({path:info.outputPath(`world-map-${locale}-${width}.png`),fullPage:true});
+  }
+ });
 });
 
 test('repeated route and locale transitions do not emit a React suspension error',async({page})=>{

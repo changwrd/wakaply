@@ -41,6 +41,54 @@ test('published demand and fictional examples stay separate with shareable filte
  await page.getByRole('link',{name:'Back to published demand',exact:true}).click();
  await expect(page).toHaveURL(/\/en\/discover\?view=published$/);
 });
+test('keyboard geography filters stay source-specific; reports explain budgets and scenarios',async({page},info)=>{
+ test.skip(!fixture,'Run the disposable discovery harness.');
+ await page.goto('/en/discover?view=published');
+ const geo=page.getByRole('region',{name:'Demand by country'});
+ const nigeria=geo.getByRole('link',{name:/^Nigeria — Published findings: 1$/});
+ await expect(nigeria).toBeVisible();
+ await expect(geo.locator('.geo-hit')).toHaveCount(1);
+ await nigeria.focus();
+ await expect(geo.locator('.geo-readout')).toContainText('Published findings: 1');
+ await page.keyboard.press('Enter');
+ await expect(page).toHaveURL(/country=NG/);
+ await expect(page.locator('.demand-filters select[name="country"]')).toHaveValue('NG');
+ await expect(nigeria).toHaveAttribute('aria-current','true');
+ await page.screenshot({path:info.outputPath('published-geography.png'),fullPage:true});
+ await page.getByRole('link',{name:'View finding'}).click();
+ await expect(page.locator('.budget-band')).toContainText('NGN');
+ await expect(page.locator('.budget-band')).toContainText('Per unit');
+ await expect(page.locator('.budget-band')).toContainText('It is not a distribution.');
+ await expect(page.getByText('Fictional cabinet with standardized requirements',{exact:false})).toHaveCount(0);
+ await expect(page.getByText('Fixture district',{exact:false})).toHaveCount(0);
+ await expect(page.locator('main')).not.toContainText(fixture!.source);
+ await expect(page.getByRole('heading',{name:'How to interpret this'})).toBeVisible();
+ await page.screenshot({path:info.outputPath('published-report.png'),fullPage:true});
+
+ await page.goto('/en/discover');
+ const germany=geo.getByRole('button',{name:/^Germany — Fictional reports:/});
+ await germany.focus();
+ await page.keyboard.press('Space');
+ await expect(page.locator('.filters select').first()).toHaveValue('DE');
+ await expect(germany).toHaveAttribute('aria-pressed','true');
+ await expect(page.getByRole('status')).toContainText('1');
+ await geo.getByRole('button',{name:'All',exact:true}).click();
+ await page.getByRole('link',{name:'View report: Affordable shared cold storage'}).click();
+ await page.getByLabel(/Proposed total price/).fill('1000');
+ await page.getByLabel('Offering').selectOption('bundle');
+ await expect(page.locator('output')).toContainText('333.33');
+ await expect(page.getByText('Rounded to the currency’s minor unit.')).toBeVisible();
+ await expect(page.getByText('Without a stated budget:',{exact:false})).toBeVisible();
+ await expect(page.getByText('Fictional demonstration',{exact:false}).first()).toBeVisible();
+ await page.screenshot({path:info.outputPath('fictional-report.png'),fullPage:true});
+ for(const [locale,width] of [['en',768],['ar',375],['he',320]] as const){
+  await page.setViewportSize({width,height:840});
+  await page.goto(`/${locale}/discover/shared-cold-storage`);
+  await expect(page.locator('#report-budget')).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await page.screenshot({path:info.outputPath(`fictional-report-${locale}-${width}.png`),fullPage:true});
+ }
+});
 test('published demand fits Arabic and Hebrew RTL mobile layouts',async({page},info)=>{
  test.skip(!fixture,'Run the disposable discovery harness.');
  await page.setViewportSize({width:320,height:800});
@@ -54,6 +102,9 @@ test('published demand fits Arabic and Hebrew RTL mobile layouts',async({page},i
 });
 test('withdrawing a contributor removes the finding from discovery',async({page})=>{
  test.skip(!fixture,'Run the disposable discovery harness.');
+ await page.goto('/en/discover?view=published');
+ const report=await page.getByRole('link',{name:'View finding'}).getAttribute('href');
+ expect(report).toBeTruthy();
  await signIn(page,fixture!.contributor);
  await page.goto(`/en/workspace/requests/new?edit=${fixture!.source}`);
  await page.getByRole('button',{name:'Withdraw aggregation permission'}).click();
@@ -63,4 +114,7 @@ test('withdrawing a contributor removes the finding from discovery',async({page}
  await expect(page.getByRole('heading',{name:'No published demand findings yet',exact:true})).toBeVisible();
  await expect(page.getByRole('link',{name:'Explore fictional examples',exact:true})).toBeVisible();
  await expect(page.getByRole('heading',{name:'Food storage equipment',exact:true})).toHaveCount(0);
+ await expect(page.locator('.geo-world')).toHaveCount(0);
+ await page.goto(report!);
+ await expect(page.locator('.demand-report')).toHaveCount(0);
 });
