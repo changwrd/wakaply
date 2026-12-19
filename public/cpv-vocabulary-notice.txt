@@ -1,0 +1,10 @@
+CPV 2008 main vocabulary division titles
+Source: European Commission, https://simap.ted.europa.eu/cpv
+
+Wakaply bundles a limited set of CPV division titles for human-readable
+classification. The official CPV titles remain authoritative. Wakaply's six
+broad theme labels are original translations, not official CPV terminology.
+
+Reuse is subject to the European Commission's applicable reuse policy and
+attribution requirements. Verify the current terms before redistributing this
+vocabulary or derived classifications outside Wakaply.

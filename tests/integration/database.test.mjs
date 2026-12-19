@@ -101,6 +101,48 @@ test('real PostgreSQL tenant, moderation, and audit boundaries',async t=>{
    await denied(s=>s`select wakaply.external_inspect('ted')`);
   });
 
+  await isolated('external AI interpretations use shared budget, cache, MFA and review controls',async({tx,as,alice,mod,denied})=>{
+   const day=new Date().toISOString().slice(0,10);
+   await as(mod,'aal2');
+   const [{run}]=await tx`select wakaply.external_begin('ted',${day}::date) as run`;
+   const save=async (publication,config)=>(await tx`select wakaply.external_import(${run},${tx.json(parseTedNotice(tedXml({day,publication,...config}),publication))}) as added`)[0].added;
+   assert.equal(await save('123457-2026',{kind:'result'}),true);
+   const coarse={publication:'123459-2026',identifier:null,version:null,procedure:null,language:null,published:day,kind:'result',replaces:null,
+    lots:[{lot:null,outcome:'unclear',reason:'no-rece',cpv:'42513000',country:'FRA',region:null,deadline:null,estimate:null,currency:null}]};
+   assert.equal((await tx`select wakaply.external_import(${run},${tx.json(coarse)}) as added`)[0].added,true);
+   await tx`select wakaply.external_finish(${run},'completed',0,0,0)`;
+   const [{data:snapshot}]=await tx`select wakaply.external_interpret_data('ted','123457-2026','LOT-0001') as data`;
+   assert.equal(snapshot.observation.outcome,'no_submissions');
+   assert.equal(snapshot.observation.reason,'no-rece');
+   assert.ok(snapshot.candidates.some(c=>c.publication==='123459-2026'));
+   const model='accounts/fireworks/models/deepseek-v4p1-flash-1214';
+   const book=async fingerprint=> (await tx`select * from wakaply.external_interpret_book('ted','123457-2026','LOT-0001','external-demand-deepseek-v1',${fingerprint},${tx.json(snapshot)},
+    ${model},256,32,0.15,0.6,0.25)`)[0];
+   await as(mod,'aal1');await denied(s=>s`select * from wakaply.external_interpret_book('ted','123457-2026','LOT-0001','external-demand-deepseek-v1',${'a'.repeat(64)},${tx.json(snapshot)},${model},256,32,0.15,0.6,0.25)`);
+   await as(alice,'aal2');await denied(s=>s`select wakaply.external_interpret_data('ted','123457-2026','LOT-0001')`);
+   await as(mod,'aal2');
+   const reserved=await book('a'.repeat(64));
+   assert.equal(reserved.outcome,'reserved');assert.ok(reserved.ticket);
+   assert.equal((await book('a'.repeat(64))).outcome,'busy');
+   const [{data:prepared}]=await tx`select wakaply.external_interpret_prepare(${reserved.ticket}) as data`;
+   assert.deepEqual(prepared,snapshot);
+   const result={theme:'goods',outcomeClass:'reported_no_submissions',relationship:'standalone',relatedIndices:[],limitations:['budget_not_available'],abstained:false};
+   assert.equal((await tx`select wakaply.external_interpret_settle(${reserved.ticket},120,20,true,${tx.json(result)}) as ok`)[0].ok,true);
+   assert.equal((await book('a'.repeat(64))).outcome,'cached');
+   await tx`select wakaply.external_interpret_review(${reserved.ticket},'accepted')`;
+   const [{data:inspected}]=await tx`select wakaply.external_inspect('ted') as data`;
+   const interpretation=inspected.interpretations.find(i=>i.id===reserved.ticket);
+   assert.equal(interpretation.review,'accepted');
+   assert.equal(interpretation.result.theme,'goods');
+   assert.ok(Number(interpretation.estimatedUsd)>0);
+   await tx`select wakaply.external_interpret_review(${reserved.ticket},'reopen')`;
+   await tx`reset role`;await tx`update wakaply.ai_budget set committed_usd=0.25 where singleton`;await tx`set local role wakaply_runtime`;
+   await as(mod,'aal2');
+   assert.equal((await book('b'.repeat(64))).outcome,'budget');
+   await as();
+   assert.doesNotMatch(JSON.stringify(await tx`select wakaply.evidence_public()`),/123457-2026|no_submissions/);
+  });
+
   await isolated('public evidence freezes thresholded consented cohorts and withholds them on invalidation',async({tx,as,alice,bob,clare,mod,denied,submit,createOrg,sale})=>{
    const contributors=[alice,bob,clare,randomUUID(),randomUUID()];
    await tx`reset role`;

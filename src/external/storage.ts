@@ -10,6 +10,11 @@ export type ExternalView={
  runs:{begun:string;day:string;state:Status|'running';imported:number;duplicates:number;excluded:number}[];
  signals:(ExternalLot&{publication:string;published:string;language:string|null;kind:'competition'|'result';
   replaces:string|null;superseded:boolean;related:string|null})[];
+ interpretations:{id:string;publication:string;lot:string;profile:string;state:'pending'|'succeeded'|'failed';
+  result:{theme:string;outcomeClass:string;relationship:string;relatedIndices:number[];limitations:string[];abstained:boolean}|null;
+  review:'accepted'|'rejected'|null;reviewedAt:string|null;createdAt:string;finishedAt:string|null;model:string|null;
+  inputTokens:number|null;outputTokens:number|null;estimatedUsd:string|null;
+  related:{publication:string;cpv:string|null;country:string|null;published:string}[]}[];
 };
 export const readExternal=(user:Identity)=>scoped(user,async q=>
  (await q<{data:ExternalView|null}>('select wakaply.external_inspect($1) as data',ted.id))[0]?.data??null);

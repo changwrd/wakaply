@@ -123,6 +123,16 @@ try{
    finish:(run,state,duplicates,excluded,wait)=>as(admin,tx=>tx`select wakaply.external_finish(${run},${state},${duplicates},${excluded},${wait})`)
   });
   if(status!=='completed')throw Error('Mock TED synchronization did not complete.');
+  const [{data:snapshot}]=await as(admin,tx=>tx`select wakaply.external_interpret_data('ted','123457-2026','') as data`);
+  const model='accounts/fireworks/models/deepseek-v4p1-flash-1214';
+  const [{outcome,ticket}]=await as(admin,tx=>tx`select * from wakaply.external_interpret_book('ted','123457-2026','','external-demand-deepseek-v1',${'c'.repeat(64)},${tx.json(snapshot)},${model},256,32,0.15,0.6,0.25)`);
+  if(outcome!=='reserved'||!ticket)throw Error('Mock external interpretation reservation did not complete.');
+  await as(admin,tx=>tx`select wakaply.external_interpret_prepare(${ticket})`);
+  await as(admin,tx=>tx`select wakaply.external_interpret_settle(${ticket},120,20,true,${tx.json({
+   theme:'goods',outcomeClass:'reported_no_submissions',relationship:'standalone',relatedIndices:[],
+   limitations:['lot_relationship_unknown','budget_not_available','deadline_not_available','outcome_not_final','revision_unknown','ambiguous_metadata'],
+   abstained:false
+  })})`);
  }else if(externalLive){
   const day=await chooseLiveDay();
   const previous={sync:process.env.WAKAPLY_TED_SYNC_ENABLED,review:process.env.WAKAPLY_TED_REUSE_REVIEWED};

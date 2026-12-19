@@ -20,6 +20,7 @@ import {publicEvidenceEnabled} from '@/evidence/data';
 import {analyzePublicEvidence,clusterScope,generateExactCandidates} from '@/evidence/cluster-service';
 import {requirements as clusterRequirements} from '@/evidence/cluster-engine';
 import {syncTed} from '@/external/storage';
+import {interpretExternalObservation,reviewExternalInterpretation} from '@/external/interpret';
 
 export const runtime='nodejs';
 const accountActions=new Set(['signup','signin','recover','verify','reset','signout','refresh','mfa-enroll','mfa-verify']);
@@ -88,6 +89,7 @@ export async function POST(request:Request,{params}:{params:Promise<{action:stri
    if(selected.success)context={country:selected.data[0],period:selected.data[1]};
   }
   if(action==='external-sync')base='/workspace/admin/external';
+  if(action==='external-interpret'||action==='external-interpret-review')base='/workspace/admin/external';
   const saleBack=action==='sale-save'&&isUuid(edit)&&get('back')==='insights';
   if(saleBack)context={...context,back:'insights'};
   if(action==='invite-accept'){const raw=get('token');if(inviteToken.safeParse(raw).success)context={token:raw};}
@@ -139,6 +141,15 @@ export async function POST(request:Request,{params}:{params:Promise<{action:stri
    const day=z.iso.date().parse(get('day'));
    const sync=await syncTed(user,day);
    return destination(locale,base,{sync});
+  }
+  if(action==='external-interpret'){
+   if(!checked('external-ai-approve')||!checked('external-ai-confirm'))throw new z.ZodError([{code:'custom',path:[],message:'consentRequired'}]);
+   const state=await interpretExternalObservation(user,{publication:get('publication'),lot:get('lot'),quote:get('quote'),approve:true,confirmCost:true});
+   return destination(locale,base,{ai:state});
+  }
+  if(action==='external-interpret-review'){
+   const state=await reviewExternalInterpretation(user,{id:get('id'),decision:get('decision')});
+   return destination(locale,base,{ai:state==='completed'?'reviewed':state});
   }
   if(action==='insight-analyze'){
    if(!checked('external-confirm'))throw new z.ZodError([{code:'custom',path:[],message:'consentRequired'}]);

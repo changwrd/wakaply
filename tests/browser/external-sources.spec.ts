@@ -19,6 +19,15 @@ test('MFA admin inspects private mocked TED metadata; live sync stays disabled',
  await expect(page.getByText('Imported notices: 2',{exact:false})).toBeVisible();
  await expect(page.getByText('Duplicates: 1',{exact:false})).toBeVisible();
  await expect(page.getByText('No supported outcome',{exact:false})).toContainText('no-rece');
+ await expect(page.getByText('External AI is disabled.',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Interpret with AI',exact:true})).toHaveCount(0);
+ await expect(page.getByText('AI-assisted interpretation',{exact:true})).toBeVisible();
+ await expect(page.getByText('Not a verified fact; requires human review.',{exact:false})).toBeVisible();
+ await expect(page.getByText('Human review: pending',{exact:false})).toBeVisible();
+ await page.getByRole('button',{name:'Accept interpretation',exact:true}).click();
+ await expect(page.getByText('Human review: accepted',{exact:false})).toBeVisible();
+ await page.getByRole('button',{name:'Reopen review',exact:true}).click();
+ await expect(page.getByText('Human review: pending',{exact:false})).toBeVisible();
  await expect(page.getByRole('link',{name:/Official notice.*123457-2026/}).first()).toHaveAttribute('href','https://ted.europa.eu/en/notice/-/detail/123457-2026');
  await expect(page.locator('main')).not.toContainText('fake-private');
  await expect(page.locator('main')).not.toContainText('Private Street');
