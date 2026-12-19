@@ -16,6 +16,8 @@ export type SavedRow={report_key:string;created_at:Date;description:string|null}
 const demoPattern=/^demo:([a-z0-9-]+)$/;
 export const workspaceIdentity=cache((locale:Locale)=>protectedIdentity(locale));
 export const workspaceIsAdmin=cache(async (user:Identity)=>user.aal==='aal2'&&await scoped(user,q=>q<{ok:boolean}>('select wakaply.admin() as ok')).then(rows=>rows[0]?.ok===true).catch(()=>false));
+export const hasAssignedAdminRole=cache(async (user:Identity)=>scoped(user,q=>q<{platform_admin:boolean}>(
+ "select platform_admin from wakaply.profiles where id=wakaply.actor()")).then(rows=>rows[0]?.platform_admin===true).catch(()=>false));
 const profileQuery=(q:Query)=>q<Profile>('select display_name,locale from wakaply.profiles where id=wakaply.actor()').then(rows=>rows[0]);
 export const workspaceProfile=(user:Identity)=>scoped(user,profileQuery);
 function requestsQuery(q:Query,term:string,status:RequestStatus|'',limit:number,offset=0){

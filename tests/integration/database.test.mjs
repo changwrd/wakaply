@@ -4,8 +4,11 @@ import {randomUUID,createHash} from 'node:crypto';
 import postgres from 'postgres';
 import {saveDemandSignal,writeMissedSale} from '../../src/phase2/demand-writes.ts';
 import {importKey} from '../../src/phase2/rules.ts';
+import {executeClusterPlan} from '../../src/evidence/cluster-engine.ts';
 
-try{process.loadEnvFile('.env.local');}catch(e){if(e.code!=='ENOENT')throw Error('Cannot read the dedicated test database configuration.');}
+if(!process.env.WAKAPLY_TEST_MIGRATION_URL||!process.env.WAKAPLY_TEST_DATABASE_URL){
+ try{process.loadEnvFile('.env.local');}catch(e){if(e.code!=='ENOENT')throw Error('Cannot read the dedicated test database configuration.');}
+}
 const migration=process.env.WAKAPLY_TEST_MIGRATION_URL;
 const runtime=process.env.WAKAPLY_TEST_DATABASE_URL;
 const dedicated=(raw,username)=>{
@@ -233,6 +236,173 @@ test('real PostgreSQL tenant, moderation, and audit boundaries',async t=>{
    const finalView=await overview();
    assert.equal(finalView.groups.length,0);
    assert.equal(finalView.published[0].visible,false);
+  });
+  await isolated('public clustering gates projection, scopes billing and invalidates confirmed evidence',async({tx,as,alice,bob,clare,mod,denied,submit})=>{
+   const projection='food-storage', period='2024-10-01';
+   const model='accounts/fireworks/models/deepseek-v4p1-flash-1214';
+   const seed=async (user,description,language)=>{
+    await as(user);
+    const id=await submit(privateInput({kind:'product',description,language,processing:true}));
+    await tx`reset role`;await tx`update wakaply.demand_signals set created_at='2024-10-12 00:00+00' where id=${id}`;
+    await tx`set local role wakaply_runtime`;
+    const [{rev}]=await tx`select wakaply.evidence_submit(${id},${projection},true) as rev`;
+    return {user,id,rev};
+   };
+   const a=await seed(alice,'Portable refrigerator cabinet','en'),b=await seed(bob,'Armoire frigorifique mobile','fr'),
+    c=await seed(clare,'Tragbarer Kühlschrank','de');
+   const data=async()=> (await tx`select wakaply.evidence_admin('all') as data`)[0].data;
+   const plan=async()=> (await tx`select wakaply.cluster_plan('NG',${period}::date) as data`).map(r=>r.data);
+   const read=async()=> (await tx`select wakaply.cluster_review_queue('NG',${period}::date) as data`).map(r=>r.data);
+   const grant=async(x)=>{await as(x.user);await tx`select wakaply.cluster_consent(${x.rev},true,'preserve','battery_only')`;};
+   await as(alice);await denied(s=>s`select wakaply.cluster_consent(${a.rev},true,'preserve','battery_only')`);
+   await denied(s=>s`select wakaply.cluster_plan('NG',${period}::date)`);
+   await as(mod);await denied(s=>s`select wakaply.cluster_plan('NG',${period}::date)`);
+   await as(mod,'aal2');
+   const queue=(await data()).queue;
+   for(const x of [a,b,c]){
+    const {caseId}=queue.find(row=>row.revision===x.rev);
+    await tx`select wakaply.evidence_review(${caseId},'approved','verified')`;
+   }
+   assert.deepEqual(await plan(),[]);
+   await as(bob);await denied(s=>s`select wakaply.cluster_consent(${a.rev},true,'preserve','battery_only')`);
+   for(const x of [a,b,c])await grant(x);
+   await as(mod,'aal2');assert.deepEqual(await plan(),[]);
+   await denied(s=>s`select * from wakaply.evidence_cluster_consent`);
+   assert.equal((await tx`select * from wakaply.cluster_projection_queue('NG',${period}::date)`).length,3);
+   for(const x of [a,b,c])await tx`select wakaply.cluster_review_projection(${x.rev})`;
+   const pairs=await plan();assert.equal(pairs.length,3);assert.ok(pairs.every(p=>!p.exact));
+   const [first,second]=pairs;let dispatches=0;
+   const cfg={model,pricedModel:model,key:'fixture-only',input:2048,output:128,inputRate:'0.15',outputRate:'0.6',cap:'0.25',timeout:1000};
+   const book=async(pair,digest,cap=cfg.cap)=>(await tx`select * from wakaply.cluster_book(${pair.left},${pair.right},'ai',${digest},
+     ${cfg.model},${cfg.input},${cfg.output},${cfg.inputRate},${cfg.outputRate},${cap})`)[0];
+   const prepare=async id=>(await tx`select wakaply.cluster_prepare(${id}) as data`)[0].data;
+   const settle=async(id,usage,value)=>(await tx`select wakaply.cluster_settle(${id},${usage?.prompt_tokens??null},
+    ${usage?.completion_tokens??null},${value?.verdict??null},${value?.reason??null}) as data`)[0].data;
+   await tx.savepoint(async()=>{assert.equal((await book(first,sha('budget'), '0.000001')).outcome,'budget');throw undo;})
+    .catch(error=>{if(error!==undo)throw error;});
+   const response=async(_url,request)=>{
+    dispatches++;
+    const body=JSON.parse(request.body);assert.equal(body.reasoning_effort,'none');
+    const external=JSON.parse(body.messages[1].content);
+    assert.deepEqual(Object.keys(external[0]).sort(),['category','kind','purpose','requirement','topic']);
+    assert.ok(!request.body.includes(a.id)&&!request.body.includes(a.rev)&&!request.body.includes('frigorifique'));
+    return Response.json({usage:{prompt_tokens:120,completion_tokens:40,total_tokens:160},choices:[{finish_reason:'stop',message:{
+     content:JSON.stringify({verdict:'equivalent',reason:'same_requirements',evidence:'supported',purpose:'same',requirements:'aligned'})
+    }}]});
+   };
+   const run=pair=>executeClusterPlan([pair],cfg,{book,prepare,settle},response);
+   assert.equal(await run(first),'completed');
+   assert.equal(await run(first),'completed');assert.equal(dispatches,1);
+   assert.equal(await run(second),'completed');
+   const suggestions=await read();assert.equal(suggestions.length,2);
+   assert.ok(suggestions.every(r=>!r.confirmed&&r.model===model&&r.profile==='public-cluster-deepseek-v1'));
+   await tx`select wakaply.cluster_review(${suggestions[0].id},true)`;
+   await denied(s=>s`select wakaply.cluster_review(${suggestions[1].id},true)`);
+   assert.equal((await tx`select * from wakaply.evidence_public()`).length,0);
+   const supported=await read();
+   const [, , third]=pairs,confirmed=supported.find(x=>x.confirmed);
+   const member=[a,b,c].find(x=>[confirmed.left,confirmed.right].includes(x.rev)&&[third.left,third.right].includes(x.rev));
+   const inFlight=await book(third,sha('in-flight'));assert.equal(inFlight.outcome,'reserved');
+   assert.equal((await prepare(inFlight.ticket)).length,2);assert.equal(await prepare(inFlight.ticket),null);
+   await as(member.user);await tx`select wakaply.cluster_consent(${member.rev},false,null,null)`;
+   await denied(s=>s`select wakaply.cluster_consent(${member.rev},true,'preserve','battery_only')`);
+   await as(mod,'aal2');assert.ok((await read()).every(row=>!row.confirmed));
+   assert.equal(await settle(inFlight.ticket,{prompt_tokens:120,completion_tokens:40},{verdict:'equivalent',reason:'same_requirements'}),false);
+   const remaining=[a,b,c].find(x=>x.rev!==member.rev);
+   for(const change of [
+    async()=>{await as(mod,'aal2');await tx`select wakaply.evidence_review(${queue.find(x=>x.revision===remaining.rev).caseId},'suspended','policy')`;},
+    async()=>{await as(remaining.user);await submit(privateInput({kind:'product',processing:true,description:'Edited fictional storage cabinet'}),remaining.id);}
+   ])await tx.savepoint(async()=>{
+    await change();await as(mod,'aal2');assert.deepEqual(await plan(),[]);assert.deepEqual(await read(),[]);throw undo;
+   }).catch(error=>{if(error!==undo)throw error;});
+   await as(remaining.user);await tx`select wakaply.transition_signal(${remaining.id},'fulfilled')`;
+   await as(mod,'aal2');assert.deepEqual(await plan(),[]);
+   await tx`reset role`;
+   const metered=await tx`select state,estimated_usd::text from wakaply.ai_usage where prompt_version='public-cluster-deepseek-v1'`;
+   assert.equal(metered.length,3);assert.equal(metered.filter(r=>r.state==='succeeded').length,2);
+   assert.ok(metered.every(r=>r.estimated_usd==='0.000042000000'));
+  });
+  await isolated('normalized public exact candidates are idempotent, unconfirmed and unmetered',async({tx,as,alice,bob,mod,submit,denied})=>{
+   for(const [person,description] of [[alice,'Armoire réfrigérée fictive'],[bob,'Armoire   re\u0301frige\u0301re\u0301e fictive']]){
+    await as(person);
+    const source=await submit(privateInput({kind:'product',processing:true,description,language:'fr'}));
+    const [{rev}]=await tx`select wakaply.evidence_submit(${source},'food-storage',true) as rev`;
+    await as(mod,'aal2');
+    const [{data}]=await tx`select wakaply.evidence_admin('all') as data`;
+    await tx`select wakaply.evidence_review(${data.queue.find(row=>row.revision===rev).caseId},'approved','verified')`;
+    await as(person);await tx`select wakaply.cluster_consent(${rev},true,'preserve','unspecified')`;
+    await denied(s=>s`select wakaply.cluster_review_projection(${rev})`);
+    await as(mod,'aal2');await tx`select wakaply.cluster_review_projection(${rev})`;
+   }
+   const [{data}]=await tx`select wakaply.cluster_plan('NG',date_trunc('quarter',current_timestamp AT TIME ZONE 'UTC')::date) as data`;
+   assert.equal(data.exact,true);
+   const book=async(key)=>(await tx`select * from wakaply.cluster_book(${data.left},${data.right},'exact',${sha(key)},null,null,null,null,null,null)`)[0].outcome;
+   assert.equal(await book('first'),'recorded');assert.equal(await book('different fingerprint, same exact pair'),'existing');
+   const [{data:pair}]=await tx`select wakaply.cluster_review_queue('NG',date_trunc('quarter',current_timestamp AT TIME ZONE 'UTC')::date) as data`;
+   assert.equal(pair.method,'exact');assert.equal(pair.confirmed,false);assert.equal(pair.model,null);
+   await tx`reset role`;assert.equal((await tx`select * from wakaply.ai_usage`).length,0);
+  });
+  await isolated('cluster review requires all direct proofs, preserves five contributors and prevents overlapping confirmations',async({tx,as,alice,bob,clare,mod,submit,denied})=>{
+   const people=[alice,bob,clare,randomUUID(),randomUUID(),randomUUID()];
+   await tx`reset role`;
+   for(const person of people.slice(3))await tx`insert into wakaply.profiles(id,email) values(${person},${mail(person)})`;
+   await tx`set local role wakaply_runtime`;
+   const rows=[];
+   for(const [index,person] of people.entries()){
+    await as(person);
+    const signal=await submit(privateInput({kind:'product',processing:true,description:index===5?'Fictional unrelated wording':'Fictional exact cabinet'}));
+    const [{rev}]=await tx`select wakaply.evidence_submit(${signal},'food-storage',true) as rev`;
+    await as(mod,'aal2');
+    const [{data}]=await tx`select wakaply.evidence_admin('all') as data`;
+    await tx`select wakaply.evidence_review(${data.queue.find(x=>x.revision===rev).caseId},'approved','verified')`;
+    await as(person);
+    const [{data:own}]=await tx`select wakaply.cluster_owner_consent(${signal}) as data`;
+    assert.deepEqual(own,{revision:rev,state:'missing'});
+    await tx`select wakaply.cluster_consent(${rev},true,'preserve','mains_only')`;
+    await as(mod,'aal2');await tx`select wakaply.cluster_review_projection(${rev})`;
+    rows.push({rev,signal,person});
+   }
+   const ids=rows.slice(0,5).map(x=>x.rev);
+   const create=(connection,members)=>connection`select wakaply.cluster_group_create(string_to_array(${members.join(',')},',')::uuid[]) as id`;
+   const quarter=`date_trunc('quarter',current_timestamp AT TIME ZONE 'UTC')::date`;
+   const desk=async()=> (await tx.unsafe(`select wakaply.cluster_workbench('NG',${quarter}) as data`))[0].data;
+   await as(alice);await denied(s=>create(s,ids));await denied(s=>s`select wakaply.cluster_workbench('NG',current_date)`);
+   await as(mod);await denied(s=>create(s,ids));await as(mod,'aal2');
+   await denied(s=>create(s,[...ids.slice(0,4),rows[5].rev]),'22023');
+   await denied(s=>create(s,[ids[0],ids[0],ids[1]]));
+   const [left,right]=[ids[0],rows[5].rev].sort();
+   const [{ticket}]=await tx`select * from wakaply.cluster_book(${left},${right},'ai',${sha('related-fixture')},
+    'accounts/fireworks/models/deepseek-v4p1-flash-1214',2048,128,0.15,0.60,0.25)`;
+   assert.ok(ticket);
+   assert.ok((await tx`select wakaply.cluster_prepare(${ticket}) as data`)[0].data);
+   assert.equal((await tx`select wakaply.cluster_settle(${ticket},100,40,'related','alternative_not_interchangeable') as ok`)[0].ok,true);
+   await tx`select wakaply.cluster_decide_pair(${ticket},'confirm','pending')`;
+   const related=(await desk()).pairs.find(x=>x.id===ticket);
+   assert.equal(related.reviewed,true);assert.equal(related.confirmed,false);
+   await tx`select wakaply.cluster_decide_pair(${ticket},'reopen','reviewed')`;
+   await denied(s=>create(s,[ids[0],ids[1],rows[5].rev]),'22023');
+   const [{id}]=await create(tx,ids);
+   const [group]=(await desk()).groups;assert.equal(group.id,id);assert.equal(group.state,'pending');assert.equal(group.members.length,5);
+   assert.equal((await desk()).threshold,5);
+   const first=[...ids].sort().slice(0,2);
+   await tx`select * from wakaply.cluster_book(${first[0]},${first[1]},'exact',${sha('review-exact')},null,null,null,null,null,null)`;
+   const pair=(await desk()).pairs.find(x=>x.method==='exact');
+   await tx`select wakaply.cluster_group_decide(${id},'confirm',0)`;
+   await denied(s=>s`select wakaply.cluster_decide_pair(${pair.id},'confirm','pending')`);
+   await denied(s=>s`select wakaply.cluster_group_decide(${id},'reopen',0)`);
+   assert.equal((await desk()).groups[0].state,'confirmed');
+   assert.equal((await tx`select * from wakaply.evidence_public()`).length,0);
+   await tx`select wakaply.cluster_group_decide(${id},'reopen',1)`;
+   await tx`select wakaply.cluster_decide_pair(${pair.id},'reject','pending')`;
+   assert.equal((await desk()).pairs.find(x=>x.id===pair.id).rejected,true);assert.equal((await desk()).groups[0].live,false);
+   await tx`select wakaply.cluster_decide_pair(${pair.id},'reopen','rejected')`;
+   assert.equal((await desk()).groups[0].live,false);
+   const [{id:otherGroup}]=await create(tx,ids.slice(0,4));
+   await tx`select wakaply.cluster_group_decide(${otherGroup},'confirm',0)`;
+   await as(rows[0].person);await tx`select wakaply.cluster_consent(${rows[0].rev},false,null,null)`;
+   await as(mod,'aal2');
+   assert.equal((await desk()).groups.find(x=>x.id===otherGroup).live,false);
+   assert.ok((await desk()).audit.every(x=>Object.keys(x).sort().join(',')==='at,event'));
   });
   await isolated('demand insights protect external consent, analysis and reviews across tenants and revisions',async({tx,as,alice,bob,clare,mod,denied,createOrg,sale,invite})=>{
    await tx`reset role`;await tx`update wakaply.ai_budget set committed_usd=0, halted=false`;await tx`set local role wakaply_runtime`;

@@ -71,7 +71,7 @@ test('authenticated workspace navigation, profile and saved reports',async({page
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await page.screenshot({path:info.outputPath(`authenticated-${path.replaceAll('/','-')}-mobile.png`),fullPage:true,caret:'initial'});
  }
- await page.goto('/en/workspace/admin');await expect(page.getByText('An assigned administrator role and verified second factor are required.')).toBeVisible();
+ await page.goto('/en/workspace/admin');await expect(page.getByText('This area is available only to assigned administrators.')).toBeVisible();
  await expect(nav.getByRole('link',{name:'Administration'})).toHaveCount(0);
 });
 

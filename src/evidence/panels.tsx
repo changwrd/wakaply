@@ -6,6 +6,11 @@ import {formatDecimal} from '@/insights/summary';
 import type {Identity} from '@/phase2/db';
 import {evidenceText} from './copy';
 import {ownerEvidence,reviewEvidence,publicEvidenceEnabled} from './data';
+import {readOwnerClusterConsent} from './cluster-service';
+import {clusterText} from './cluster-copy';
+import {purposes} from '@/insights/model';
+import {requirements} from './cluster-engine';
+import {facetText,insightText} from '@/insights/copy';
 import {evidenceReasons,evidenceStates,type Eligibility,type EvidenceReason,type EvidenceState} from './model';
 const label=(locale:Locale,state:EvidenceState)=>state==='pending'?textFor(locale)('pending_review'):
  state==='approved'?evidenceText(locale,'verified'):state==='rejected'||state==='withdrawn'?textFor(locale)(state):evidenceText(locale,state);
@@ -28,7 +33,28 @@ export async function ContributionPanel({locale,user,id,problem}:{locale:Locale;
      <Check name="aggregate-opt-in" label={e('opt')} required/><Button>{e('submit')}</Button>
     </form>}
    {data.history.some(row=>statesToWithdraw.includes(row.state))&&<form method="post" action="/api/wakaply/evidence-withdraw">{meta}<Button>{e('revoke')}</Button></form>}
+   {data.history.some(row=>row.state==='approved')&&<ExternalClusterConsent locale={locale} user={user} id={id}/>}
   </>}
+ </section>;
+}
+
+async function ExternalClusterConsent({locale,user,id}:{locale:Locale;user:Identity;id:string}){
+ const row=await readOwnerClusterConsent(user,id).catch(()=>null);
+ if(!row)return null;
+ const i=(k:Parameters<typeof insightText>[1])=>insightText(locale,k);
+ const c=(k:Parameters<typeof clusterText>[1])=>clusterText(locale,k);
+ return <section className="phase-form">
+  <h3>{i('consent')}</h3><p>{c('ownerNotice')}</p>
+  <p>{c(row.state)}</p>
+  {row.state!=='revoked'&&<form method="post" action="/api/wakaply/cluster-consent" className="phase-form">
+   <FormMeta locale={locale} from="request-editor"/><input type="hidden" name="id" value={id}/>
+   <input type="hidden" name="revision" value={row.revision}/><input type="hidden" name="op" value={row.state==='missing'?'grant':'revoke'}/>
+   {row.state==='missing'?<>
+    <Field label={c('purpose')} name="purpose"><option value="">{textFor(locale)('choose')}</option>{purposes.map(v=><option key={v} value={v}>{facetText(locale,v)}</option>)}</Field>
+    <Field label={c('requirement')} name="requirement"><option value="">{textFor(locale)('choose')}</option>{requirements.map(v=><option key={v} value={v}>{c(v)}</option>)}</Field>
+    <Check name="cluster-opt-in" label={i('authority')} required/><Button>{i('allow')}</Button>
+   </>:<Button>{i('revoke')}</Button>}
+  </form>}
  </section>;
 }
 

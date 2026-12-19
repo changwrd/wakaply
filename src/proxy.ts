@@ -5,7 +5,7 @@ import {isLocale} from './i18n/locales';
 import {authMode,renewSupabaseSession,sessionCookieOptions} from './phase2/auth';
 import {openSession,SESSION_COOKIE,type SessionPayload} from './phase2/session';
 import {shouldRefresh} from './phase2/session-renewal';
-import {workspaceDestination,workspaceReturnHeader} from './phase2/workspace-return';
+import {mfaDestination,workspaceDestination,workspaceReturnHeader} from './phase2/workspace-return';
 
 const localized=createMiddleware(routing);
 export async function proxy(request:NextRequest){
@@ -13,7 +13,9 @@ export async function proxy(request:NextRequest){
  request.headers.delete(workspaceReturnHeader);
  const segment=request.nextUrl.pathname.split('/')[1];
  const locale=isLocale(segment)?segment:routing.defaultLocale;
- const back=workspaceDestination(request.nextUrl.pathname+request.nextUrl.search,locale);
+ const mfa=request.nextUrl.pathname===`/${locale}/account/mfa`||request.nextUrl.pathname==='/account/mfa';
+ const back=mfa?(mfaDestination(request.nextUrl.searchParams.get('returnTo')??undefined,locale)??`/${locale}/workspace/profile`):
+  workspaceDestination(request.nextUrl.pathname+request.nextUrl.search,locale);
  let renewed:SessionPayload|undefined;
  if(back&&request.method==='GET'){
   request.headers.set(workspaceReturnHeader,back);
@@ -32,7 +34,7 @@ export async function proxy(request:NextRequest){
  if(renewed)try{fresh=sessionCookieOptions(renewed);}catch{/* store only a cookie within the existing size limit */}
  if(fresh)request.cookies.set(SESSION_COOKIE,fresh.value);
  const response=localized(request);
- if(back)response.headers.set('Cache-Control','private, no-store');
+ if(back||/(^|\/)account\//.test(request.nextUrl.pathname))response.headers.set('Cache-Control','private, no-store');
  if(fresh)response.cookies.set(SESSION_COOKIE,fresh.value,fresh.options);
  return response;
 }

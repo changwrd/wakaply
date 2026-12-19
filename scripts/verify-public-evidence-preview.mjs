@@ -1,16 +1,19 @@
 import {randomBytes,randomUUID} from 'node:crypto';
 import {spawn,spawnSync} from 'node:child_process';
-import {mkdtempSync,writeFileSync,unlinkSync,rmSync,realpathSync} from 'node:fs';
+import {mkdirSync,mkdtempSync,writeFileSync,unlinkSync,rmSync,realpathSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {join,sep} from 'node:path';
 import postgres from 'postgres';
 import {migrateDatabase} from './db-migrations.mjs';
 import {saveDemandSignal} from '../src/phase2/demand-writes.ts';
+import {executeClusterPlan} from '../src/evidence/cluster-engine.ts';
 
 // Creates a disposable PostgreSQL database, runs the real integration suite,
 // then seeds an isolated public-evidence fixture and launches the built app
 // with loopback mock Supabase authentication for browser verification.
 const bin=process.argv[2];if(!bin)throw new Error('Specify the directory containing initdb.exe and postgres.exe');
+const clusters=process.argv.includes('--clusters');
+mkdirSync('test-results',{recursive:true});
 const root=realpathSync('test-results'),sandbox=mkdtempSync(join(root,'phase341-db-'));
 const data=join(sandbox,'data'),pwfile=join(sandbox,'bootstrap');
 const password=()=>randomBytes(24).toString('hex');
@@ -56,6 +59,7 @@ try{
  });
  if(integration.status!==0)throw Error('Public-evidence integration suite failed');
 
+ if(!process.argv.includes('--db-only')){
  seedAdmin=postgres(migrationUrl,{max:1,prepare:false,onnotice:()=>{}});
  db=postgres(runtimeUrl,{max:2,prepare:false,onnotice:()=>{}});
  const as=async(user,fn,aal=user.admin?'aal2':'aal1')=>db.begin(async tx=>{
@@ -66,18 +70,56 @@ try{
  const sources=[];const topic='food-storage';const epoch='2024-10-01';
  for(const [index,user] of profiles.slice(1).entries()){
   const signal=(await as(user,tx=>saveDemandSignal(queryFor(tx),{
-   key:randomUUID(),description:`Fictional storage fixture ${index+1}`,category:'food',kind:'product',country:'NG',location:'Fixture district',
+   key:randomUUID(),description:clusters?'Fictional cabinet with standardized requirements':`Fictional storage fixture ${index+1}`,category:'food',kind:'product',country:'NG',location:'Fixture district',
    quantity:String(index+1),budget:String(410+index*35),currency:index===4?'USD':'NGN',budgetUnit:'unit',urgency:'soon',
-   language:['en','fr','ar','he','zh'][index]??'en',visibility:'private',organization:'',processing:true,sharing:false
+   language:clusters?'en':['en','fr','ar','he','zh'][index]??'en',visibility:'private',organization:'',processing:true,sharing:false
   },null,false)))[0].id;
   await seedAdmin`update wakaply.demand_signals set created_at='2024-10-12 00:00+00' where id=${signal}`;
   const contribution=(await as(user,tx=>tx`select wakaply.evidence_submit(${signal},${topic},true) as id`))[0].id;
   const queue=(await as(admin,tx=>tx`select wakaply.evidence_admin('all') as data`))[0].data;
   const entry=queue.queue.find(item=>item.revision===contribution);
   await as(admin,tx=>tx`select wakaply.evidence_review(${entry.caseId},'approved','verified')`);
+  if(clusters&&index!==0){
+   await as(user,tx=>tx`select wakaply.cluster_consent(${contribution},true,'preserve','battery_only')`);
+   if(index<4)await as(admin,tx=>tx`select wakaply.cluster_review_projection(${contribution})`);
+  }
   sources.push({user,signal,contribution});
  }
- await seedAdmin`update wakaply.evidence_policy set enabled=true where singleton`;
+ if(!clusters)await seedAdmin`update wakaply.evidence_policy set enabled=true where singleton`;
+ if(clusters){
+  const entries=[
+   ['Fictional portable food storage equipment','en','battery_only'],
+   ['Conteneur fictif pour aliments','fr','battery_only'],
+   ['Fiktive Ausrüstung zur Lebensmittelaufbewahrung','de','unspecified']
+  ];
+  for(const [index,[description,language,requirement]] of entries.entries()){
+   const user=makeUser(`cluster-alt-${index}`);
+   await seedAdmin`insert into wakaply.profiles(id,email) values(${user.id},${user.email})`;
+   const id=(await as(user,tx=>saveDemandSignal(queryFor(tx),{key:randomUUID(),description,category:'food',kind:'product',
+    country:'FR',location:'Fixture district',currency:'EUR',budgetUnit:'unit',urgency:'soon',language,
+    visibility:'private',organization:'',processing:true,sharing:false},null,false)))[0].id;
+   await seedAdmin`update wakaply.demand_signals set created_at='2024-10-12 00:00+00' where id=${id}`;
+   const [{rev}]=await as(user,tx=>tx`select wakaply.evidence_submit(${id},${topic},true) as rev`);
+   const [{data:review}]=await as(admin,tx=>tx`select wakaply.evidence_admin('all') as data`);
+   await as(admin,tx=>tx`select wakaply.evidence_review(${review.queue.find(row=>row.revision===rev).caseId},'approved','verified')`);
+   await as(user,tx=>tx`select wakaply.cluster_consent(${rev},true,'preserve',${requirement})`);
+   await as(admin,tx=>tx`select wakaply.cluster_review_projection(${rev})`);
+  }
+  const model='accounts/fireworks/models/deepseek-v4p1-flash-1214';
+  const plan=(await as(admin,tx=>tx`select wakaply.cluster_plan('FR',${epoch}::date) as data`)).slice(0,2).map(row=>row.data);
+  let calls=0;
+  const outcome=await executeClusterPlan(plan,{key:'isolated-not-a-real-key',model,pricedModel:model,input:2048,output:128,inputRate:'0.15',outputRate:'0.6',cap:'0.25',timeout:1000},{
+   book:async (p,digest)=>(await as(admin,tx=>tx`select * from wakaply.cluster_book(${p.left},${p.right},'ai',${digest},${model},2048,128,0.15,0.6,0.25)`))[0],
+   prepare:async ticket=>(await as(admin,tx=>tx`select wakaply.cluster_prepare(${ticket}) as data`))[0].data,
+   settle:async (ticket,usage,result)=>(await as(admin,tx=>tx`select wakaply.cluster_settle(${ticket},${usage?.prompt_tokens??null},
+    ${usage?.completion_tokens??null},${result?.verdict??null},${result?.reason??null}) as ok`))[0].ok
+  },async()=>{
+   const classification=calls++===0?{verdict:'related',reason:'alternative_not_interchangeable',evidence:'supported',purpose:'overlap',requirements:'unclear'}:
+    {verdict:'insufficient_evidence',reason:'ambiguous_details',evidence:'material_gap',purpose:'unclear',requirements:'unclear'};
+   return Response.json({usage:{prompt_tokens:100,completion_tokens:40,total_tokens:140},choices:[{finish_reason:'stop',message:{content:JSON.stringify(classification)}}]});
+  });
+  if(outcome!=='completed'||calls!==2)throw Error('Isolated mocked cluster fixture did not complete');
+ }
 
  mock=await listen(async(req,res)=>{
   res.setHeader('content-type','application/json');
@@ -95,16 +137,20 @@ try{
  const app=start(process.execPath,['node_modules/next/dist/bin/next','start','--hostname','127.0.0.1','--port',String(webPort)],{
   ...process.env,NEXT_TELEMETRY_DISABLED:'1',WAKAPLY_DATABASE_URL:runtimeUrl,WAKAPLY_SESSION_KEY:randomBytes(32).toString('base64url'),
   WAKAPLY_AUTH_MODE:'supabase',SUPABASE_URL:origin(portOf(mock)),SUPABASE_PUBLISHABLE_KEY:'sb_publishable_isolated_mock',WAKAPLY_ORIGIN:webOrigin,
-  WAKAPLY_AI_ENABLED:'off',WAKAPLY_INSIGHTS_ENABLED:'off',WAKAPLY_PUBLIC_EVIDENCE_ENABLED:'on',FIREWORKS_API_KEY:''
+  WAKAPLY_AI_ENABLED:'off',WAKAPLY_INSIGHTS_ENABLED:'off',WAKAPLY_PUBLIC_CLUSTERING_ENABLED:'off',
+  WAKAPLY_PUBLIC_EVIDENCE_ENABLED:clusters?'off':'on',FIREWORKS_API_KEY:''
  });
  app.stdout.pipe(process.stdout);app.stderr.pipe(process.stderr);
  await ready(app,/Ready in/);
- const playwright=start(process.execPath,['node_modules/playwright/cli.js','test','public-evidence.spec.ts','--workers=1','--trace=off','--output=test-results/phase341-browser'],{
+ const playwright=start(process.execPath,['node_modules/playwright/cli.js','test',clusters?'public-cluster-review.spec.ts':'public-evidence.spec.ts','--workers=1','--trace=off',
+  clusters?'--output=test-results/phase342b-browser':'--output=test-results/phase341-browser'],{
   ...process.env,PLAYWRIGHT_PUBLIC_EVIDENCE_ORIGIN:webOrigin,
+  PLAYWRIGHT_CLUSTER_REVIEW:clusters?'on':'off',
   PLAYWRIGHT_PUBLIC_EVIDENCE_FIXTURE:JSON.stringify({admin:admin.email,contributor:contributor.email,source:sources[0].signal,topic,country:'NG',period:epoch})
  });
  playwright.stdout.pipe(process.stdout);playwright.stderr.pipe(process.stderr);
  process.exitCode=await new Promise((resolve,reject)=>{playwright.once('error',reject);playwright.once('exit',code=>resolve(code??1));});
+ }
 }finally{
  await db?.end({timeout:3});await seedAdmin?.end({timeout:3});mock?.close();
  for(const child of children.slice().reverse())if(child.exitCode===null&&child.signalCode===null){

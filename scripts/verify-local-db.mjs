@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import postgres from 'postgres';
 import {connections,checkedUrl,HOST,PORT,RUNTIME,MIGRATOR} from './setup-local-db.mjs';
 
-const rlsTables=['profiles','organizations','organization_members','invitations','demand_signals','missed_sales','data_sources','consent_events','moderation_cases','audit_logs','saved_reports','processing_jobs','ai_budget','ai_usage','insight_runs','insight_attempts','insight_pairs','insight_reviews','evidence_policy','evidence_topics','evidence_countries','evidence_blocks','evidence_contributions','evidence_findings','evidence_finding_members'];
+const rlsTables=['profiles','organizations','organization_members','invitations','demand_signals','missed_sales','data_sources','consent_events','moderation_cases','audit_logs','saved_reports','processing_jobs','ai_budget','ai_usage','insight_runs','insight_attempts','insight_pairs','insight_reviews','evidence_policy','evidence_topics','evidence_countries','evidence_blocks','evidence_contributions','evidence_findings','evidence_finding_members','evidence_cluster_consent','evidence_cluster_pairs','evidence_cluster_groups'];
 const base=new URL('../',import.meta.url);
 let stage='reading .env.local';
 try{

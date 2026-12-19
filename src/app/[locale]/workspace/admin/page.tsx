@@ -1,19 +1,23 @@
-import {notFound} from 'next/navigation';
+import {notFound,redirect} from 'next/navigation';
 import {setRequestLocale} from 'next-intl/server';
 import {Link} from '@/i18n/routing';
 import {isLocale} from '@/i18n/locales';
 import {dateFormat,countFormat,countryName} from '@/services/explore';
-import {workspaceIdentity} from '@/phase2/workspace-data';
+import {workspaceIdentity,hasAssignedAdminRole} from '@/phase2/workspace-data';
+import {mfaLink} from '@/phase2/workspace-return';
 import {scoped} from '@/phase2/db';
 import {textFor,type P2Key} from '@/phase2/copy';
 import {FormMeta,Field,ModeNote,Note,param,plain,type Search} from '@/phase2/ui';
 import {EvidenceModeration} from '@/evidence/panels';
+import {clusterText} from '@/evidence/cluster-copy';
 export const dynamic='force-dynamic';
 export const metadata={robots:{index:false,follow:false}};
 const eventLabels:Record<string,P2Key>={'platform.role_changed':'role','moderation.approved':'approve','moderation.rejected':'reject','moderation.closed':'closeCase','moderation.flagged':'suspicious','organization.created':'createOrg','organization.member_changed':'members','organization.invitation_created':'invite','organization.invitation_accepted':'accept','organization.exported':'export','signal.fulfilled':'fulfilled','signal.withdrawn':'withdrawn','sale.withdrawn':'missed'};
 export default async function Page({params,searchParams}:{params:Promise<{locale:string}>;searchParams:Promise<Search>}){
  const {locale}=await params;if(!isLocale(locale))notFound();setRequestLocale(locale);const t=textFor(locale),search=await searchParams,user=await workspaceIdentity(locale);
  if(!user)return <section className="wrap page-section phase-page"><h1>{t('admin')}</h1><ModeNote locale={locale}/></section>;
+ if(user.aal==='aal1'&&!user.providers?.includes('test')&&await hasAssignedAdminRole(user))
+  redirect(`/${locale}${mfaLink(`/${locale}/workspace/admin`)}`);
  const data=await scoped(user,async q=>{
   const [allowed]=await q<{ok:boolean}>('select wakaply.admin() as ok');if(!allowed.ok)return null;
   const [counts]=await q<{pending:string;published:string;users:string}>(`select (select count(*) from wakaply.moderation_cases where state='pending' and kind<>'aggregate')::text as pending,
@@ -27,8 +31,9 @@ export default async function Page({params,searchParams}:{params:Promise<{locale
  }).catch(()=>undefined);
  const meta=<FormMeta locale={locale} from="admin"/>;
  return <section className="wrap page-section phase-page"><p className="kicker marker">Wakaply</p><h1>{t('admin')}</h1><Note locale={locale} state={param(search,'state')}/>
-  {data===undefined?<Note locale={locale} state="unavailable"/>:data===null?<div className="form-box phase-form"><p>{t('mfaRequired')}</p><Link className="button secondary" href="/account/mfa">{t('mfa')}</Link></div>:<>
+  {data===undefined?<Note locale={locale} state="unavailable"/>:data===null?<div className="form-box phase-form"><p>{t('mfaRequired')}</p><Link className="button secondary" href="/workspace">{t('personal')}</Link></div>:<>
    <section className="form-box phase-form"><h2>{t('overview')}</h2><dl className="phase-metrics">{([['moderation',data.counts.pending],['published',data.counts.published],['users',data.counts.users]] as const).map(([label,n])=><div key={label}><dt>{t(label)}</dt><dd>{countFormat(locale,Number(n))}</dd></div>)}</dl></section>
+   <div className="actions"><Link className="button secondary" href="/workspace/admin/clusters">{clusterText(locale,'title')}</Link></div>
    <EvidenceModeration locale={locale} user={user} filter={param(search,'evidenceState')}/>
    <div className="phase-workdesk"><div className="phase-column"><section className="form-box phase-form"><h2>{t('moderation')}</h2>
     {!data.queue.length&&<p className="log-empty">{t('noEntries')}</p>}

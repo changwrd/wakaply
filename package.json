@@ -12,7 +12,7 @@
     "start": "next start --port 3001",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/unit/core.test.mjs tests/unit/validation.test.mjs tests/unit/phase-two.test.mjs tests/unit/google-oauth.test.mjs tests/unit/ai.test.mjs tests/unit/matching.test.mjs tests/unit/insights.test.mjs tests/unit/insight-dashboard.test.mjs tests/unit/session-renewal.test.mjs tests/unit/public-evidence.test.mjs",
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/unit/core.test.mjs tests/unit/validation.test.mjs tests/unit/phase-two.test.mjs tests/unit/google-oauth.test.mjs tests/unit/ai.test.mjs tests/unit/matching.test.mjs tests/unit/insights.test.mjs tests/unit/insight-dashboard.test.mjs tests/unit/session-renewal.test.mjs tests/unit/public-evidence.test.mjs tests/unit/public-clustering.test.mjs",
     "ai:evaluate": "node scripts/ai-evaluate.mjs",
     "ai:check": "node scripts/ai-check.mjs",
     "test:browser": "playwright test",
@@ -21,7 +21,8 @@
     "db:migrate": "node scripts/migrate.mjs",
     "test:db": "node --test tests/integration/database.test.mjs",
     "test:db-setup": "node --test tests/unit/setup-local-db.test.mjs",
-    "evidence:preview": "node scripts/verify-public-evidence-preview.mjs"
+    "evidence:preview": "node scripts/verify-public-evidence-preview.mjs",
+    "auth:preview": "node scripts/verify-auth-preview.mjs"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.2.0",

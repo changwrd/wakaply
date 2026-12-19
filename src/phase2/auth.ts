@@ -7,6 +7,7 @@ import {digest,isUuid} from './rules';
 import {SESSION_COOKIE,seal,openSession,randomToken,hashPassword,matchPassword,type SessionPayload} from './session';
 import type {Locale} from '@/i18n/locales';
 import {rotateOnce,shouldRefresh} from './session-renewal';
+import {mfaSetupCookie,setupShape,factorHandle,safeFactorName,packEnrollmentQr,enrollmentQrSource} from './mfa-state';
 
 export function authMode():SessionPayload['mode']|null{
  if(!databaseConfigured()||!process.env.WAKAPLY_ORIGIN||!(/^[A-Za-z0-9_-]{43}$/).test(process.env.WAKAPLY_SESSION_KEY??''))return null;
@@ -85,16 +86,24 @@ async function supabase(path:string,method:string='GET',body?:unknown,token?:str
  const headers:Record<string,string>={apikey:key,'content-type':'application/json'};
  if(token)headers.authorization=`Bearer ${token}`;
  const response=await fetch(new URL('/auth/v1/'+path,base),{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(10000),redirect:'error'});
+ if(response.status===429&&path.startsWith('factors'))throw new AuthFault('rateLimited');
+ if(!response.ok&&path.startsWith('factors')&&[400,409,422].includes(response.status)){
+  const detail=await response.json().catch(()=>null) as {error?:string;error_code?:string;msg?:string}|null;
+  const code=detail?.error_code??detail?.error??response.headers.get('x-sb-error-code');
+  if(code==='mfa_verification_failed')throw new AuthFault('mfaInvalid');
+  if(code==='mfa_challenge_expired')throw new AuthFault('mfaExpired');
+  if(code==='mfa_factor_name_conflict')throw new AuthFault('mfaDuplicate');
+ }
  if(!response.ok)throw new AuthFault('authFailed');
  return response.status===204?null:response.json().catch(()=>null);
 }
-export class AuthFault extends Error{constructor(public code:'authFailed'|'verificationNeeded'|'expired'|'unavailable'|'rateLimited'|'forbidden'){super(code);}}
+export class AuthFault extends Error{constructor(public code:'authFailed'|'verificationNeeded'|'expired'|'unavailable'|'rateLimited'|'forbidden'|'mfaInvalid'|'mfaExpired'|'mfaDuplicate'){super(code);}}
 const sessionResponse=z.object({access_token:z.string().min(1),refresh_token:z.string().min(1),expires_in:z.number().positive()});
 function supaSession(raw:unknown,recovery=false,originalUntil=Date.now()+duration):SessionPayload{
  const s=sessionResponse.parse(raw);
  return {mode:'supabase',access:s.access_token,refresh:s.refresh_token,accessUntil:Date.now()+s.expires_in*1000,until:Math.min(originalUntil,recovery?Date.now()+15*60_000:originalUntil),recovery};
 }
-const userShape=z.object({id:z.string().refine(isUuid),email:z.email(),email_confirmed_at:z.string().nullish(),identities:z.unknown().optional(),factors:z.array(z.object({id:z.string().refine(isUuid),factor_type:z.string(),status:z.string()})).optional()});
+const userShape=z.object({id:z.string().refine(isUuid),email:z.email(),email_confirmed_at:z.string().nullish(),identities:z.unknown().optional(),factors:z.array(z.object({id:z.string().refine(isUuid),factor_type:z.string(),status:z.string(),friendly_name:z.string().nullish()})).optional()});
 type TestUser={id:string;email:string;password_hash:string;verified:boolean;version:number};
 function testSession(user:TestUser,recovery=false):SessionPayload{
  const until=Date.now()+(recovery?15:60)*60_000;
@@ -219,20 +228,57 @@ export async function signout(){
   if(s?.mode==='test'){
    const user=await testUser(s);if(user)await scoped(null,q=>q('update wakaply_test_auth.accounts set version=version+1 where id=$1::uuid',user.id));
   }
- }finally{(await cookies()).delete(SESSION_COOKIE);(await cookies()).delete('wakaply_flash');}
+ }finally{(await cookies()).delete(SESSION_COOKIE);(await cookies()).delete('wakaply_flash');(await cookies()).delete(mfaSetupCookie);}
 }
-export async function factors(){
- const s=await readSession();if(s?.mode!=='supabase'||s.recovery)return [];
- try{return userShape.parse(await supabase('user','GET',undefined,s.access)).factors?.filter(x=>x.factor_type==='totp')??[];}catch{return [];}
+async function mfaAccount(){
+ const s=await readSession();if(s?.mode!=='supabase'||s.accessUntil<=Date.now()||s.recovery)throw new AuthFault('expired');
+ const account=userShape.parse(await supabase('user','GET',undefined,s.access));
+ const claims=JSON.parse(Buffer.from(s.access.split('.')[1]??'','base64url').toString('utf8'));
+ if(claims?.sub!==account.id||!account.email_confirmed_at)throw new AuthFault('forbidden');
+ return {s,account,factors:account.factors?.filter(f=>f.factor_type==='totp')??[]};
 }
+async function pendingMfa(actor:string){
+ const sealed=openSession((await cookies()).get(mfaSetupCookie)?.value,process.env.WAKAPLY_SESSION_KEY!);
+ if(sealed?.mode!=='supabase')return;
+ try{const result=setupShape.parse(JSON.parse(sealed.access));return result.actor===actor?result:undefined;}catch{return;}
+}
+export async function mfaView(actor:string){
+ const {account,factors}=await mfaAccount();
+ if(account.id!==actor)throw new AuthFault('forbidden');
+ const token=(id:string)=>factorHandle(process.env.WAKAPLY_SESSION_KEY!,actor,id);
+ const verified=factors.filter(f=>f.status==='verified');
+ if(verified.length)return {state:'configured' as const,choices:verified.map(f=>({handle:token(f.id),name:safeFactorName(f.friendly_name)}))};
+ const pending=factors.filter(f=>f.status==='unverified'),setup=await pendingMfa(actor);
+ if(setup&&pending.some(f=>f.id===setup.id))return {state:'enrolling' as const,
+  choices:[{handle:token(setup.id),name:null}],secret:setup.secret,qr:enrollmentQrSource(setup.qr)};
+ if(factors.length)return {state:'pending' as const,choices:pending.map(f=>({handle:token(f.id),name:safeFactorName(f.friendly_name)}))};
+ return {state:'unconfigured' as const,choices:[]};
+}
+const enrollingActors=new Set<string>();
 export async function enrollMfa(){
- const s=await readSession();if(s?.mode!=='supabase'||s.recovery||!await identity())throw new AuthFault('unavailable');
- const data=z.object({id:z.string().refine(isUuid),totp:z.object({secret:z.string().regex(/^[A-Z2-7]+=*$/)})}).parse(await supabase('factors','POST',{factor_type:'totp',friendly_name:'Wakaply'},s.access));
- await flashWrite(`mfa:${data.id}:${data.totp.secret}`);
+ const {s,account,factors}=await mfaAccount();
+ if(factors.length||enrollingActors.has(account.id))throw new AuthFault('mfaDuplicate');
+ enrollingActors.add(account.id);
+ try{
+  // The stable friendly name also lets the provider reject a cross-process race.
+  const data=z.object({id:z.uuid(),totp:z.object({secret:setupShape.shape.secret,qr_code:z.string().nullish()})})
+   .parse(await supabase('factors','POST',{factor_type:'totp',friendly_name:'Wakaply'},s.access));
+  const until=Math.min(Date.now()+5*60_000,s.until);
+  const access=JSON.stringify({actor:account.id,id:data.id,secret:data.totp.secret,qr:packEnrollmentQr(data.totp.qr_code)});
+  (await cookies()).set(mfaSetupCookie,seal({access,mode:'supabase',until,accessUntil:until},process.env.WAKAPLY_SESSION_KEY!),
+   {...cookieFlags(),expires:new Date(until)});
+ }finally{enrollingActors.delete(account.id);}
 }
-export async function verifyMfa(factor:string,code:string){
- const s=await readSession();if(s?.mode!=='supabase'||s.recovery||!await identity())throw new AuthFault('unavailable');
+export async function verifyMfa(handle:string,code:string){
+ const {s,account,factors}=await mfaAccount();
+ const verified=factors.filter(f=>f.status==='verified');
+ const allowed=verified.length?verified:factors.filter(f=>f.status==='unverified');
+ const factor=allowed.find(f=>factorHandle(process.env.WAKAPLY_SESSION_KEY!,account.id,f.id)===handle)?.id;
+ if(!factor)throw new AuthFault('forbidden');
  const {id}=z.object({id:z.string().refine(isUuid)}).parse(await supabase(`factors/${factor}/challenge`,'POST',{},s.access));
- await writeSession(supaSession(await supabase(`factors/${factor}/verify`,'POST',{challenge_id:id,code},s.access),false,s.until));
- (await cookies()).delete('wakaply_flash');
+ const next=supaSession(await supabase(`factors/${factor}/verify`,'POST',{challenge_id:id,code},s.access),false,s.until);
+ const verifiedIdentity=await supabaseIdentity(next.access);
+ if(verifiedIdentity?.id!==account.id||verifiedIdentity.aal!=='aal2')throw new AuthFault('unavailable');
+ await writeSession(next);
+ (await cookies()).delete(mfaSetupCookie);
 }

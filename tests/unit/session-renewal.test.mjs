@@ -1,10 +1,36 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import {rotateOnce,shouldRefresh} from '../../src/phase2/session-renewal.ts';
-import {workspaceDestination} from '../../src/phase2/workspace-return.ts';
+import {workspaceDestination,mfaDestination} from '../../src/phase2/workspace-return.ts';
+import {factorHandle,packEnrollmentQr,enrollmentQrSource,safeFactorName} from '../../src/phase2/mfa-state.ts';
+import {mfaDigits} from '../../src/phase2/mfa-digits.ts';
+import {textFor} from '../../src/phase2/copy.ts';
 import {formatDecimal} from '../../src/insights/summary.ts';
 import {presentationText} from '../../src/insights/copy.ts';
 import {locales} from '../../src/i18n/locales.ts';
+
+test('MFA return targets are localized and restricted to settings and administrator routes',()=>{
+ assert.equal(mfaDestination('/he/workspace/admin/clusters?country=NG&period=2024-10-01&next=https://example.invalid','he'),
+  '/he/workspace/admin/clusters?country=NG&period=2024-10-01');
+ for(const value of ['//example.invalid','/en/workspace/admin','/he/workspace/admin/extra','/he/workspace/requests','/he/workspace/admin#top'])
+  assert.equal(mfaDestination(value,'he'),undefined);
+});
+test('MFA selection handles are bound to an account and friendly names hide raw identifiers',()=>{
+ const key=Buffer.alloc(32,1).toString('base64url'),id='11303005-dc56-4abe-af1f-5d5aeb03af78';
+ assert.match(factorHandle(key,'actor-a',id),/^[A-Za-z0-9_-]{43}$/);
+ assert.notEqual(factorHandle(key,'actor-a',id),factorHandle(key,'actor-b',id));
+ assert.equal(safeFactorName(`Admin ${id}`),null);assert.equal(safeFactorName('  Wakaply  '),'Wakaply');
+});
+test('MFA QR images stay inline; code parsing preserves leading zeros and supports localized numerals',()=>{
+ const svg='<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 1"/></svg>';
+ for(const source of [svg,`data:image/svg+xml;utf-8,${encodeURIComponent(svg)}`,`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`]){
+  assert.equal(enrollmentQrSource(packEnrollmentQr(source)),`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`);
+ }
+ assert.equal(packEnrollmentQr('https://example.invalid/setup'),undefined);
+ assert.equal(enrollmentQrSource('broken'),undefined);
+ assert.equal(mfaDigits('٠۰１ 2-34'),'001234');
+ for(const locale of locales)assert.ok(textFor(locale)('mfaAdminContext')&&textFor(locale)('mfaPending'));
+});
 
 const token=(accessUntil,extra={})=>({mode:'supabase',access:'old',refresh:'fixture-parent',accessUntil,until:Date.now()+600000,...extra});
 

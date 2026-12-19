@@ -35,7 +35,7 @@ export const inviteToken=z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export function dataFromForm(data:FormData){
  const get=(name:string)=>{const v=data.get(name);return typeof v==='string'?v:'';};
  const fields=(names:string[])=>Object.fromEntries(names.map(name=>[name,get(name)]));
- return {get,fields,checked:(name:string)=>get(name)==='on'};
+ return {get,fields,list:(name:string)=>data.getAll(name).filter((v):v is string=>typeof v==='string'),checked:(name:string)=>get(name)==='on'};
 }
 export function importKey(group:string,key:string){
  const h=digest(`wakaply-device-v1\0${group}\0${key}`);

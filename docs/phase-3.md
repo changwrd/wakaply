@@ -408,3 +408,76 @@ TypeScript, ESLint, the Webpack production build, and 88 unit tests (including t
 - Database policy enablement is deliberately operator-controlled and has no browser toggle. The application switch and database policy must both be enabled only after independent privacy/legal review.
 - The authenticated contributor and admin UIs are now browser-tested with disposable fictional fixtures, but no live publication or real-user screenshot is claimed.
 - The public discovery redesign, map experience, semantic clustering, and Phase 3.4.2 interfaces are intentionally deferred. The current `/api/evidence/findings` response and guarded database functions provide the stable read boundary for that future work.
+
+## Phase 3.4.2A — Public evidence clustering engine
+
+Migration `0013_public_evidence_clustering.sql` adds restricted, RLS-enabled consent and pair ledgers. It does not change migration 0012, enroll existing records, or alter the public feed. The internal server entry points are in `src/evidence/cluster-service.ts`. There is no route, scheduled job, admin UI, contributor UI, or publication integration.
+
+1. After Phase 3.4.1 approval, the contributor must explicitly grant separate external-AI consent for that specific contribution revision and select a controlled purpose and requirement. The new policy (`external-cluster-v1`) is independent of internal processing, public aggregation, and business AI consent. An AAL2 platform admin who is not the contributor must approve the exact structured projection. A revoked grant cannot be restored on the same revision. Prospective UI must obtain informed consent naming the external processor before calling the service; it must not preselect consent or treat fixture setup as a real grant.
+2. One administrator-requested country/UTC quarter is processed at a time. The plan uses up to 24 eligible sources, retains the existing oldest eligible contribution per contributor per quarter, skips members of sealed public cohorts, and selects at most three neighbors per source and 18 direct pairs overall. Local PostgreSQL NFC/whitespace comparison prioritizes identical same-language wording with the same controlled descriptors; raw wording and normalization values never leave PostgreSQL. The semantic path compares language-independent approved descriptors across languages. It does not translate or send descriptions.
+3. Fireworks receives only `topic`, `category`, `kind`, `purpose`, and `requirement` for two records. No free text, IDs, language, geography, dates, budgets, quantities, contacts or notes are sent. The DeepSeek 1214 profile uses `reasoning_effort: none`, evidence-aware JSON Schema and independent Zod checks, the existing timeout, and no retries. Explicitly incompatible controlled requirements block a pair. AI equivalence requires matching descriptors and a known requirement; differing wording with detected numeric detail cannot be promoted based on the five descriptors. This deliberately sacrifices recall; unstated and unsupported specifications cannot be certified compatible by the model.
+4. Results are direct two-record candidates, not a transitive graph. Related and insufficient evidence are separate review rows; distinct results are not shown. There are no combined totals. Only AAL2 admins who are not the contributors may confirm a non-stale equivalent candidate. Active confirmed pairs cannot share a contributing record. Reopening is audited; prior consent and decision events remain traceable. The Phase 3.4.1 publication and five-contributor thresholds are separate and unchanged: **even a confirmed pair cannot publish or contribute to the public feed via the clustering service**.
+5. Each candidate links to two immutable contribution revisions and records its method, version/fingerprint, and controlled reason; AI's model and metered usage are recorded in the shared ledger. Each run dispatches at most three requests; PostgreSQL imposes an additional shared rate limit and reserves against the same hard $0.25 cap. Matching revision pairs and wire profiles reuse an existing attempt/result without another dispatch; the cache never crosses evidence pairs, organizations, or fictional benchmarks. Invalid output is not a usable decision. Unknown billing retains the hold. Consent and eligibility are checked before reservation, just before dispatch, at settlement, and for review and reads. Withdrawal, a source edit, fulfillment, moderation reversal, exclusion or expiry hides the entire affected pair, even if it was already confirmed. Revocation cannot recall a request already dispatched; metered billing is still settled.
+
+**Activation:** Both `WAKAPLY_PUBLIC_CLUSTERING_ENABLED` and `WAKAPLY_AI_ENABLED` would have to be explicitly enabled by an operator for a future, separately authorized integration, with the exact DeepSeek model and its configured rates and existing token limits. `WAKAPLY_INSIGHTS_ENABLED` is independent. No activation is needed to run the tests. No inference or real publication was performed.
+
+```powershell
+# Offline checks plus real PostgreSQL on a fresh disposable loopback instance:
+npm.cmd test
+npm.cmd run typecheck
+npm.cmd run lint
+npm.cmd run build -- --webpack
+npm.cmd run evidence:preview -- C:\path\to\postgresql\bin --db-only
+
+# Only when explicitly authorized: checksum-tracked migration on dedicated Wakaply databases
+npm.cmd run db:migrate -- --test
+npm.cmd run db:migrate
+```
+
+Deferred: contributor and review interfaces, human review of model candidate quality, multi-record clustering, public routing/publication, real provider verification, multilingual free-text matching, and cross-country matching. Controlled descriptors are narrower than original submissions and do not prove interchangeable specifications or anonymity. Human review must decline a suggestion if such compatibility cannot be established.
+
+## Phase 3.4.2B — Administrator cluster review
+
+The operator confirmed that migration **0013** applied locally and that **15 database tests** passed for Phase 3.4.2A. This phase adds checksum-tracked migration **0014** (`0014_public_cluster_review.sql`); prior migrations are unchanged. It adds the RLS-protected group review ledger, guarded read/mutation functions, and pair rejection with audit events. It does not add to the publication feed.
+
+- Open `http://localhost:3001/en/workspace/admin/clusters` from Administration with an assigned platform admin account and verified MFA. Select a supported country and UTC quarter (for example `?country=NG&period=2024-10-01` for disposable fixtures). Arabic and Hebrew use `/ar/workspace/admin/clusters` and `/he/workspace/admin/clusters`. The authorization gate protects both reads and POSTs, including direct URLs.
+- Eligible records and side-by-side comparisons show controlled evidence, original language when available, a decision reason and the method/profile. No original wording, exact locations, contacts or contributor identities appear. The contributor can separately grant or withdraw Fireworks permission from the private editor **after** the evidence revision is approved. A different AAL2 administrator must review that exact descriptor projection. No old permissions are inherited.
+- Exact-only generation uses PostgreSQL normalization and remains functional with AI off. For a future expressly authorized AI run, the administrator can select two specific eligible revisions or use the bounded country/quarter plan. Both AI switches, configured DeepSeek pricing and an explicit confirmation of the current maximum reservation estimate are required. The server recomputes the quote and PostgreSQL enforces the existing shared $0.25 ceiling, rate limits and reservation/settlement. Nothing runs automatically or retries.
+- Equivalent suggestions may be confirmed; related and insufficient-evidence suggestions may be marked reviewed without becoming equivalents. All three can be rejected or reopened. Groups contain **3–8** independently contributed revisions; every pair must have a direct exact proof or a current validated equivalent suggestion. The reviewer explicitly attests compatibility. A chain alone is insufficient. The same contributor cannot appear twice; a live confirmed pair/group cannot overlap another live confirmation. Reopen a standalone confirmation before moving the records into a group. A rejected supporting pair permanently invalidates its existing group; reopening that pair does not silently reactivate it. Consent/revision changes and moderation reversals exclude stale evidence at read and review time.
+- A five-contributor group can satisfy the **count** requirement for future publication review. It is not a publication decision: quarter closure, all existing publication eligibility and thresholds, and separate authorization still apply. The group ledger cannot publish, waive those requirements, or feed public discovery. The private audit shows event types and UTC times, without actor emails, names or raw identifiers.
+
+```powershell
+# Disposable database + mocked inference in integration tests + mock Supabase browser tests
+npm.cmd test
+npm.cmd run typecheck
+npm.cmd run lint
+npm.cmd run build -- --webpack
+npm.cmd run evidence:preview -- C:\path\to\postgresql\bin --clusters
+
+# Operator only, when authorized; test first, then development
+npm.cmd run db:migrate -- --test
+npm.cmd run db:migrate
+```
+
+Verification: 95 unit tests, 16 real PostgreSQL tests on a fresh disposable instance (migrations 0001–0014), TypeScript, ESLint, and the Webpack production build passed. Three authenticated Chromium scenarios passed with mock Supabase, including five-contributor confirmation and invalidation after withdrawal, review of mocked related/uncertain suggestions, and Arabic and Hebrew at 320 px. Captures are in `test-results/phase342b-browser/`.
+
+Limitations: workbench lists are bounded, not a historical export. Compatible descriptors do not establish specifications that were not captured, and generation is not exhaustive. The browser harness exercises exact-only generation and review of seeded mocked model results with AI off; mocked provider behavior and accounting also run in the database/unit tests. Live inference quality, real MFA-provider interoperability, and the future publication integration are not verified in this phase.
+
+## Phase 3.4.2C — Authentication and account security
+
+- Account pages share a compact, responsive layout and the existing localized form feedback. Signed-in users are directed back to their workspace or profile, not registration and recovery links. Google sign-in, generic mail outcomes, password reset and the session refresh flow retain their existing endpoints and protections.
+- Assigned administrators at AAL1 are directed to verification with a same-locale allowlisted return destination (including cluster filters); a verified administrator still passes the existing database check on return. Other users see a role-based explanation. Completing MFA writes only a provider-verified AAL2 session for the same account and preserves the original absolute session expiry.
+- The authenticator page distinguishes setup, enrollment, code verification, invalid/expired codes and verified sessions. Provider factor IDs are kept on the server. The selector uses account-bound opaque handles and friendly labels, and is hidden for a single verified factor. The six visible positions represent one labeled field with a numeric keyboard, one-time-code autofill, paste, and leading-zero handling.
+- Enrollment refuses to create another TOTP factor when any TOTP factor already exists; it never removes or replaces factors. Concurrent enrollment attempts are rejected within one process, and the stable provider factor name is used to guard conflicting enrollment across processes. The account-bound encrypted, HTTP-only setup cookie expires after at most five minutes. Only a still-pending factor owned by the current account can display its key or inline provider QR. It is not shown after verification and the cookie is cleared on success/sign-out. Unsupported or oversized QR images fall back to the manual key; an expired setup can only be completed with the already-added authenticator or through support. No external QR service is used.
+
+Local preview: `http://localhost:3001/en/account/signin`, `/en/account/signup`, `/en/account/recover`, and `/en/account/mfa?from=profile` after signing in. Replace `en` with `ar` or `he` to review RTL. Password reset requires a recovery session. No database migration is required for Phase 3.4.2C.
+
+```powershell
+npm.cmd test
+npm.cmd run typecheck
+npm.cmd run lint
+npm.cmd run build -- --webpack
+npm.cmd run auth:preview -- C:\path\to\postgresql\bin
+```
+
+Verification: 98 unit tests, TypeScript, ESLint, the Webpack production build, and 10 Chromium scenarios passed. The preview harness uses a disposable PostgreSQL instance, fictional accounts and loopback mock Supabase with AI and publication off. Tests covered enrollment, duplicate prevention, incorrect and expired codes, OAuth/CSRF regressions, recovery/reset, localized protected return, and desktop/tablet/375/320 px layouts including Arabic and Hebrew MFA. Captures are in `test-results/phase342c-browser/`. The enrollment image is a mock; a real authenticator scan and live Supabase/Google were not exercised.

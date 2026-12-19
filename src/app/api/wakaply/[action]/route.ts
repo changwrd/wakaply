@@ -14,16 +14,19 @@ import {textFor} from '@/phase2/copy';
 import {analyzeInsights} from '@/insights/storage';
 import {featureSchema,purposeSchema,relationshipStates} from '@/insights/model';
 import {renewMutationSession} from '@/phase2/auth';
-import {workspaceDestination,workspacePath} from '@/phase2/workspace-return';
+import {workspaceDestination,workspacePath,mfaDestination} from '@/phase2/workspace-return';
 import {evidenceReasons,evidenceStates,evidenceTopics} from '@/evidence/model';
 import {publicEvidenceEnabled} from '@/evidence/data';
+import {analyzePublicEvidence,clusterScope,generateExactCandidates} from '@/evidence/cluster-service';
+import {requirements as clusterRequirements} from '@/evidence/cluster-engine';
 
 export const runtime='nodejs';
 const accountActions=new Set(['signup','signin','recover','verify','reset','signout','refresh','mfa-enroll','mfa-verify']);
 const languages=['en','zh','es','fr','ar','he','de','ko','ja'] as const;
 const authPages=new Set(['signup','signin','recover','verify','reset','mfa','invite']);
+const clusterActions=new Set(['cluster-run','cluster-projection','cluster-pair','cluster-group-create','cluster-group-review']);
 const common=['key','description','category','kind','country','location','quantity','budget','currency','budgetUnit','urgency','language'];
-const checks=new Set(['invalid','consentRequired','lastOwner','noContact','chooseOrg','authFailed','verificationNeeded','forbidden','expired','unavailable','rateLimited']);
+const checks=new Set(['invalid','consentRequired','lastOwner','noContact','chooseOrg','authFailed','verificationNeeded','forbidden','expired','unavailable','rateLimited','mfaInvalid']);
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
 function errorKey(error:unknown){
  if(error instanceof AuthFault)return error.code;
@@ -31,6 +34,7 @@ function errorKey(error:unknown){
  const code=(error as {code?:string;cause?:{code?:string}})?.cause?.code??(error as {code?:string})?.code;
  const detail=(error as {message?:string;cause?:{message?:string}})?.cause?.message??(error as {message?:string})?.message??'';
  if(code==='42501')return 'forbidden';
+ if(code==='22023'&&detail.includes('cluster_incomplete'))return 'clusterIncomplete';
  if(code==='23514'&&detail.includes('last_owner'))return 'lastOwner';
  if(code?.startsWith('22')||code?.startsWith('23'))return 'invalid';
  return 'unavailable';
@@ -52,7 +56,7 @@ export async function POST(request:Request,{params}:{params:Promise<{action:stri
  let locale:Locale='en',base='/workspace',context:Record<string,string>={};
  try{
   if(!process.env.WAKAPLY_ORIGIN||!legalOrigin(request.headers.get('origin'),process.env.WAKAPLY_ORIGIN))return new NextResponse(null,{status:403,headers});
-  const {get,fields,checked}=await form(request);
+  const {get,fields,list,checked}=await form(request);
   const lang=get('locale');if(isLocale(lang))locale=lang;
   const from=get('from');
   const back=workspaceDestination(get('returnTo'),locale);
@@ -67,18 +71,23 @@ export async function POST(request:Request,{params}:{params:Promise<{action:stri
   const org=get('organization');if((business||from==='business')&&isUuid(org))context={org};
   const reportPath=get('reportPath');if(action==='save-report'&&/^\/discover\/(?:[a-z0-9-]{1,60}|public\/[a-f0-9-]{36})$/.test(reportPath))base=reportPath;
   const edit=get('id');if(isUuid(edit)&&['signal-save','sale-save'].includes(action))context={...context,edit};
-  if(action==='evidence-submit'||action==='evidence-withdraw'){
+  if(action==='evidence-submit'||action==='evidence-withdraw'||action==='cluster-consent'){
    base='/workspace/requests/new';if(isUuid(edit))context={edit};
   }
   if(['evidence-review','evidence-publish','evidence-suspend','evidence-restrict'].includes(action)){
    base='/workspace/admin';const selected=get('evidenceState');
    if(selected==='all'||evidenceStates.some(value=>value===selected))context={evidenceState:selected};
   }
+  if(clusterActions.has(action)){
+   base='/workspace/admin/clusters';
+   const selected=clusterScope.safeParse([get('country'),get('period')]);
+   if(selected.success)context={country:selected.data[0],period:selected.data[1]};
+  }
   const saleBack=action==='sale-save'&&isUuid(edit)&&get('back')==='insights';
   if(saleBack)context={...context,back:'insights'};
   if(action==='invite-accept'){const raw=get('token');if(inviteToken.safeParse(raw).success)context={token:raw};}
-  const mfaProfile=from==='mfa'&&get('returnTo')==='profile';
-  if(mfaProfile)context={from:'profile'};
+  const mfaAction=action==='mfa-enroll'||action==='mfa-verify';
+  if(mfaAction){base='/account/mfa';context={returnTo:mfaDestination(get('returnTo'),locale)??`/${locale}/workspace/profile`};}
   if(back&&(action==='signin'||action==='refresh'))context={returnTo:back};
   const mode=authMode();if(!mode)throw new AuthFault('unavailable');
   if(action==='signout'){
@@ -87,6 +96,7 @@ export async function POST(request:Request,{params}:{params:Promise<{action:stri
    return response;
   }
   if(accountActions.has(action)){
+   if(mfaAction)await renewMutationSession();
    const rawEmail=get('email').trim();
    const rate=await scoped(null,async q=>{
     const key=digest(rawEmail.toLowerCase());const [global]=await q<{ok:boolean}>('select wakaply.hit_rate($1,120,60) as ok',`auth-global:${action}`);
@@ -113,8 +123,8 @@ export async function POST(request:Request,{params}:{params:Promise<{action:stri
     }
     case 'reset':await resetPassword(password.parse(get('password')));return destination(locale,'/account/signin',{state:'done'});
     case 'refresh':await refresh();return destination(locale,back?workspacePath(back,locale):'/workspace');
-    case 'mfa-enroll':await enrollMfa();return destination(locale,'/account/mfa',mfaProfile?{from:'profile'}:{});
-    case 'mfa-verify':await verifyMfa(uuid.parse(get('factor')),z.string().regex(/^\d{6}$/).parse(get('code')));return destination(locale,mfaProfile?'/workspace/profile':'/workspace/admin');
+    case 'mfa-enroll':await enrollMfa();return destination(locale,base,context);
+    case 'mfa-verify':await verifyMfa(z.string().regex(/^[A-Za-z0-9_-]{43}$/).parse(get('factor')),z.string().regex(/^\d{6}$/, 'mfaInvalid').parse(get('code')));return destination(locale,base,context);
    }
   }
   await renewMutationSession();
@@ -124,10 +134,45 @@ export async function POST(request:Request,{params}:{params:Promise<{action:stri
    const result=await analyzeInsights(user,uuid.parse(org),uuid.parse(get('run')),z.string().regex(/^[a-f0-9]{64}$/).parse(get('quote')));
    return destination(locale,base,{...context,insight:result,...(result==='replay'?{view:'history'}:{})});
   }
+  if(action==='cluster-run'){
+   const [country,period]=clusterScope.parse([context.country,context.period]);
+   await scoped(user,async q=>{
+    if(!(await q<{ok:boolean}>('select wakaply.admin() as ok'))[0]?.ok)throw new AuthFault('forbidden');
+    if(!(await q<{ok:boolean}>("select wakaply.hit_rate($1,8,60) as ok",`cluster-run:${user.id}`))[0]?.ok)throw new AuthFault('rateLimited');
+   });
+   const target=get('targetA')||get('targetB')?z.tuple([uuid,uuid]).parse([get('targetA'),get('targetB')]):undefined;
+   const method=z.enum(['exact','ai']).parse(get('method'));
+   if(method==='ai'&&!checked('external-confirm'))throw new z.ZodError([{code:'custom',path:[],message:'consentRequired'}]);
+   const state=method==='exact'?await generateExactCandidates(user,country,period,target):await analyzePublicEvidence(user,country,period,get('quote'),target);
+   return destination(locale,base,{...context,run:state});
+  }
   let changedLocale:Locale=locale,attachment:NextResponse|undefined;
   await scoped(user,async q=>{
    const [limit]=await q<{ok:boolean}>('select wakaply.hit_rate($1,80,60) as ok',`writes:${user.id}`);if(!limit.ok)throw new AuthFault('rateLimited');
    switch(action){
+    case 'cluster-consent':{
+     const agree=z.enum(['grant','revoke']).parse(get('op'))==='grant';
+     if(agree&&!checked('cluster-opt-in'))throw new z.ZodError([{code:'custom',path:[],message:'consentRequired'}]);
+     const revision=uuid.parse(get('revision'));
+     const [row]=await q<{owned:boolean}>("select coalesce(wakaply.cluster_owner_consent($1::uuid)->>'revision'=$2,false) as owned",uuid.parse(edit),revision);
+     if(!row.owned)throw new AuthFault('forbidden');
+     await q('select wakaply.cluster_consent($1::uuid,$2::boolean,$3,$4)',revision,agree,agree?purposeSchema.parse(get('purpose')):null,
+      agree?z.enum(clusterRequirements).parse(get('requirement')):null);break;
+    }
+    case 'cluster-projection':
+     await q('select wakaply.cluster_review_projection($1::uuid)',uuid.parse(edit));break;
+    case 'cluster-pair':
+     await q('select wakaply.cluster_decide_pair($1::uuid,$2,$3)',uuid.parse(edit),
+      z.enum(['confirm','reject','reopen']).parse(get('decision')),z.enum(['pending','confirmed','rejected','reviewed']).parse(get('expected')));break;
+    case 'cluster-group-create':{
+     const ids=z.array(uuid).min(3).max(8).parse(list('member'));
+     if(!checked('group-attestation')||new Set(ids).size!==ids.length)throw new z.ZodError([]);
+     await q("select wakaply.cluster_group_create(string_to_array($1,',')::uuid[])",ids.join(','));break;
+    }
+    case 'cluster-group-review':
+     if(get('decision')==='confirm'&&!checked('group-attestation'))throw new z.ZodError([]);
+     await q('select wakaply.cluster_group_decide($1::uuid,$2,$3::int)',uuid.parse(edit),
+      z.enum(['confirm','reject','reopen']).parse(get('decision')),z.string().regex(/^(0|[1-9]\d{0,7})$/).transform(Number).parse(get('version')));break;
     case 'insight-consent':{
      const allow=z.enum(['allow','revoke']).parse(get('op'))==='allow';
      if(allow&&!checked('external-consent'))throw new z.ZodError([{code:'custom',path:[],message:'consentRequired'}]);
