@@ -246,3 +246,11 @@ The manually installed dependency tree and lockfile were available. Verified ver
 - Fixed bookmark sign-in return and stale published findings restored from browser history after consent withdrawal. Verified against the production build with disposable PostgreSQL, fictional fixtures and mocked authentication.
 - Passed 107 unit, 17 PostgreSQL and 20 Chromium tests, TypeScript, ESLint and the Webpack production build. Screenshots: `test-results/phase343d-browser/`.
 - Verified repository attribution notice and local map bundling. Independent upstream license verification remains a release follow-up because network access was unavailable. No schema, live publication, AI or existing-data changes.
+
+## Phase 3.5A — External signal infrastructure
+
+- Added the opt-in TED connector, bounded anonymous search and eForms lot normalization, private versioned storage and MFA-only External Sources review/history. TED observations cannot create contributors or enter public discovery or AI. Migration 0016 is additive.
+- Reviewed the official TED API, legal notice and eForms documentation. Verification uses fictional XML, mocked API responses and disposable PostgreSQL only. No live ingestion or Fireworks, publication, existing database changes, deployment or commits.
+- Passed 111 unit tests, 18 disposable PostgreSQL tests, 2 Chromium tests, TypeScript, ESLint and the Webpack build. Desktop and Arabic/Hebrew mobile captures: `test-results/phase35a-browser/`. Live connector compatibility remains unverified.
+- Added the isolated `--external-live` validation command. Outbound access to `api.ted.europa.eu` was blocked in this environment, so no live run, credits, imports or publication occurred. Connector compatibility hardening covers eForms type-code derivation, deadline location fallback and single-lot results.
+- Following local reports of Search HTTP 200 and XML HTTP 405, switched synchronization to the verified Search fields only. Migration 0017 adds private notice-level imports without inferred lot relationships, outcomes, budgets or revision links. Existing detailed records are not overwritten.

@@ -5,6 +5,8 @@ import postgres from 'postgres';
 import {saveDemandSignal,writeMissedSale} from '../../src/phase2/demand-writes.ts';
 import {importKey} from '../../src/phase2/rules.ts';
 import {executeClusterPlan} from '../../src/evidence/cluster-engine.ts';
+import {parseTedNotice} from '../../src/external/ted.ts';
+import {tedXml,ids as tedIds} from '../fixtures/ted.mjs';
 
 if(!process.env.WAKAPLY_TEST_MIGRATION_URL||!process.env.WAKAPLY_TEST_DATABASE_URL){
  try{process.loadEnvFile('.env.local');}catch(e){if(e.code!=='ENOENT')throw Error('Cannot read the dedicated test database configuration.');}
@@ -52,6 +54,51 @@ test('real PostgreSQL tenant, moderation, and audit boundaries',async t=>{
     await scenario({tx,as,denied,submit,sale,createOrg,invite,alice,bob,clare,mod});
     throw undo;
    }).catch(error=>{if(error!==undo)throw error;});
+  });
+
+  await isolated('external procurement is revision-aware, idempotent, MFA-only and not public',async({tx,as,alice,mod,denied})=>{
+   const day=new Date().toISOString().slice(0,10);
+   await as();
+   await denied(s=>s`select wakaply.external_inspect('ted')`);
+   await denied(s=>s`select * from wakaply.external_lots`);
+   await as(mod,'aal1');
+   await denied(s=>s`select wakaply.external_begin('ted',${day}::date)`);
+   await as(alice,'aal2');
+   await denied(s=>s`select wakaply.external_inspect('ted')`);
+   await as(mod,'aal2');
+   await denied(s=>s`select * from wakaply.external_notices`);
+   const [{run}]=await tx`select wakaply.external_begin('ted',${day}::date) as run`;
+   assert.ok(run);
+   assert.equal((await tx`select wakaply.external_begin('ted',${day}::date) as run`)[0].run,null);
+   const save=async (publication,config)=> (await tx`select wakaply.external_import(${run},${tx.json(parseTedNotice(tedXml({day,publication,...config}),publication))}) as added`)[0].added;
+   // Import the amendment before its original, as search results may arrive out of order.
+   assert.equal(await save('123458-2026',{version:'02',replaces:`${tedIds.request}-01`}),true);
+   assert.equal(await save('123456-2026'),true);
+   assert.equal(await save('123457-2026',{kind:'result'}),true);
+   assert.equal(await save('123457-2026',{kind:'result'}),false);
+   const coarse={publication:'123459-2026',identifier:null,version:null,procedure:null,language:null,published:day,kind:'result',replaces:null,
+    lots:[{lot:null,outcome:'unclear',reason:'no-rece',cpv:'42513000',country:'FRA',region:null,deadline:null,estimate:null,currency:null}]};
+   const saveSearch=async (row,sql=tx)=>(await sql`select wakaply.external_import(${run},${sql.json(row)}) as added`)[0].added;
+   assert.equal(await saveSearch(coarse),true);
+   assert.equal(await saveSearch(coarse),false);
+   assert.equal(await saveSearch({...coarse,publication:'123457-2026'}),false); // never overwrite a detailed result
+   await denied(sql=>saveSearch({...coarse,lots:[{...coarse.lots[0],outcome:'no_submissions'}]},sql),'22023');
+   await tx`select wakaply.external_finish(${run},'completed',1,0,0)`;
+   const [{data}]=await tx`select wakaply.external_inspect('ted') as data`;
+   assert.ok(data.lastSuccess);
+   assert.equal(data.runs[0].imported,4);
+   assert.equal(data.runs[0].duplicates,1);
+   const original=data.signals.find(a=>a.publication==='123456-2026'&&a.lot==='LOT-0001');
+   assert.equal(original.superseded,true);
+   assert.equal(original.estimate,'10000.005');
+   assert.equal(original.related,'123457-2026');
+   assert.equal(data.signals.find(a=>a.outcome==='cancelled').replaces,`${tedIds.request}-01`);
+   assert.equal(data.signals.find(a=>a.outcome==='no_submissions').reason,'no-rece');
+   const search=data.signals.find(a=>a.publication===coarse.publication);
+   assert.deepEqual([search.lot,search.outcome,search.related,search.estimate,search.language],['','unclear',null,null,null]);
+   await as();
+   assert.doesNotMatch(JSON.stringify(await tx`select wakaply.evidence_public()`),/12345[6789]-2026|no_submissions/);
+   await denied(s=>s`select wakaply.external_inspect('ted')`);
   });
 
   await isolated('public evidence freezes thresholded consented cohorts and withholds them on invalidation',async({tx,as,alice,bob,clare,mod,denied,submit,createOrg,sale})=>{

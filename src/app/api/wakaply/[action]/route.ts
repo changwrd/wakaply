@@ -19,6 +19,7 @@ import {evidenceReasons,evidenceStates,evidenceTopics} from '@/evidence/model';
 import {publicEvidenceEnabled} from '@/evidence/data';
 import {analyzePublicEvidence,clusterScope,generateExactCandidates} from '@/evidence/cluster-service';
 import {requirements as clusterRequirements} from '@/evidence/cluster-engine';
+import {syncTed} from '@/external/storage';
 
 export const runtime='nodejs';
 const accountActions=new Set(['signup','signin','recover','verify','reset','signout','refresh','mfa-enroll','mfa-verify']);
@@ -86,6 +87,7 @@ export async function POST(request:Request,{params}:{params:Promise<{action:stri
    const selected=clusterScope.safeParse([get('country'),get('period')]);
    if(selected.success)context={country:selected.data[0],period:selected.data[1]};
   }
+  if(action==='external-sync')base='/workspace/admin/external';
   const saleBack=action==='sale-save'&&isUuid(edit)&&get('back')==='insights';
   if(saleBack)context={...context,back:'insights'};
   if(action==='invite-accept'){const raw=get('token');if(inviteToken.safeParse(raw).success)context={token:raw};}
@@ -132,6 +134,12 @@ export async function POST(request:Request,{params}:{params:Promise<{action:stri
   }
   await renewMutationSession();
   const user=await identity(locale);if(!user)return destination(locale,'/account/signin',{state:'expired',...(back?{returnTo:back}:{})});
+  if(action==='external-sync'){
+   if(user.aal!=='aal2'||!await scoped(user,async q=>(await q<{ok:boolean}>('select wakaply.admin() as ok'))[0]?.ok))throw new AuthFault('forbidden');
+   const day=z.iso.date().parse(get('day'));
+   const sync=await syncTed(user,day);
+   return destination(locale,base,{sync});
+  }
   if(action==='insight-analyze'){
    if(!checked('external-confirm'))throw new z.ZodError([{code:'custom',path:[],message:'consentRequired'}]);
    const result=await analyzeInsights(user,uuid.parse(org),uuid.parse(get('run')),z.string().regex(/^[a-f0-9]{64}$/).parse(get('quote')));

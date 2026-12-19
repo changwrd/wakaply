@@ -558,3 +558,43 @@ npm.cmd run evidence:preview -- C:\path\to\postgresql\bin --clusters --discovery
 ```
 
 The final preview creates its own PostgreSQL cluster and loopback mock authentication, and exposes only fictional test aggregates in that isolated process. It does not enable live publication, call Fireworks or use existing databases. Results: 107 unit tests, 17 disposable PostgreSQL tests, and 20 Chromium tests passed. TypeScript, ESLint and the Webpack production build passed. Chromium screenshots are in `test-results/phase343d-browser/`.
+
+## Phase 3.5A — External procurement observations
+
+- **Source:** [TED Search API](https://docs.ted.europa.eu/api/latest/search.html), [search fields](https://docs.ted.europa.eu/ODS/latest/reuse/field-list.html), [TED Legal notice](https://ted.europa.eu/en/legal-notice), [direct notice download instructions](https://docs.ted.europa.eu/ODS/latest/reuse/download-direct.html), [eForms SDK](https://docs.ted.europa.eu/eforms/latest/). Attribution in the admin UI: **TED · Publications Office of the European Union**, with official notice and terms links. TED's bulk download/API terms permit retrieval and reuse of all or part of the TED database; they prohibit website scraping, retain data-protection obligations for any personal data and reserve the ability to limit abusive use. The connector uses API search and the documented XML document URL, not HTML scraping. Do not assume a blanket license for attachments, personal data, logos or other third-party materials. Wakaply permits only private metadata processing in this phase; no redistribution or external AI.
+- **Data flow:** An MFA platform admin selects one UTC publication day in the last 30 days. The server queries the anonymous `/v3/notices/search` endpoint using bounded page-number pagination, prioritizes the exact `non-award-justification=no-rece` search lane, then scans competition and result forms. It requests publication numbers only and builds official XML URLs itself. Redirects and arbitrary URLs are rejected. The namespace-aware XML projection never resolves entities or downloads schemas. It persists coded identifiers, coarse place of performance, dates, CPV, exact decimal estimates/currencies and controlled outcomes only; raw XML and contact fields are not retained.
+- **Meaning:** BT-142 closed without a winner plus BT-144 `no-rece` identifies explicit no submissions. Other closed non-awards, cancelled notices, deadlines passed, winners selected and still-open/unclear cases remain distinct. A correction or cancellation supersedes its recognized predecessor without deleting history. Cancellation of a notice does not establish cancellation of the entire procurement. Same procedure and lot can link a prior request and later result for review; this is not a claim of equivalence. Procurement is institutional demand, not verified customers, sales, consumer willingness to pay or proof of a market shortage.
+- **Isolation and operations:** Migration 0016 adds private RLS tables and restricted MFA-checked database functions. No feeds, contributor elections, public findings, matching or AI paths query these tables. Imports are atomic per notice and idempotent, keeping earlier completed work on a failure. Counts are notices, not contributors or lots. Limits: 12 unique notices per run, up to two pages per search lane, 5-second request timeouts and a 28-second network/run deadline, no retries. Syncs are serialized and throttled in PostgreSQL. HTTP 429 stores a bounded cooldown; abandoned leases recover after two minutes. Inspection shows the latest 50 imported lot/notice observations and 10 runs. No scheduler exists.
+- **Limitations:** The initial parser supports selected eForms competition/result subtypes and coded values, not legacy XML, all notice variants or grouped/multiple results for a single lot. It skips unsupported or ambiguous structures rather than inferring outcomes, budgets or locations. A missing XML document, including 404/410, is an exclusion, not proof of withdrawal; no bulk historical reconciliation or inference from disappearance is implemented. Publication-day queries are bounded samples, not a complete feed. Live compatibility, source coverage and operational rate limits still need a controlled test.
+
+```powershell
+# Local, only when ready to apply the additive migration:
+npm.cmd run db:migrate
+npm.cmd run db:migrate -- --test
+
+# Offline verification: never uses TED or Fireworks and applies migrations
+# only in its own disposable PostgreSQL cluster:
+npm.cmd test
+npm.cmd run typecheck
+npm.cmd run lint
+npm.cmd run build -- --webpack
+npm.cmd run evidence:preview -- C:\path\to\postgresql\bin --external
+```
+
+**Later controlled smoke test (not performed):** Use a separate approved environment/database, review current source terms and record the approval. Set `WAKAPLY_TED_REUSE_REVIEWED=yes` and `WAKAPLY_TED_SYNC_ENABLED=on` in that server process only. Keep AI and publication off. Sign in as an MFA platform administrator, open `http://localhost:3001/en/workspace/admin/external`, choose a recent UTC publication day and run one synchronization. Compare the private lot metadata to official TED links; check history and absence from public discovery, then turn the sync switch off. Neither setting is enabled by default. Preview screenshots: `test-results/phase35a-browser/`.
+
+**Verified offline:** 111 unit tests, 18 disposable PostgreSQL tests, 2 Playwright Chromium tests, TypeScript, ESLint and the Webpack production build passed. Browser verification covered private inspection, disabled synchronization, non-admin denial, AAL1 step-up, separation from published discovery, and Arabic/Hebrew RTL at 320px. Next reported a sandbox permission warning when attempting to read `.env.local`; the build and isolated preview completed using process configuration, without changing the file.
+
+### Controlled live validation (Phase 3.5A.1)
+
+The live validation command is intentionally opt-in and runs only against a disposable PostgreSQL cluster:
+
+```powershell
+$env:Path="$env:NVM_HOME\v24.12.0;$env:Path"; npm.cmd run evidence:preview -- "C:\Users\hp\Desktop\antipaying\private\tools\node_modules\@embedded-postgres\windows-x64\native\bin" --external-live
+```
+
+It selects a recent weekday with competition notices by probing up to five recent UTC weekdays on the official TED search endpoint, then performs one bounded synchronization (maximum 12 unique notices). It enables `WAKAPLY_TED_SYNC_ENABLED=on` and `WAKAPLY_TED_REUSE_REVIEWED=yes` only inside that process, restores the prior values, and keeps AI and public publication off. It prints actual imported, duplicate, excluded and failed counts, private table counts, public-projection count and official notice references. Use `--day YYYY-MM-DD` to override the selected weekday.
+
+This environment could not reach `https://api.ted.europa.eu` (connection blocked), so no live synchronization was executed and no live counts are claimed. Offline connector tests remain the only compatibility evidence. Narrow compatibility adjustments were added: form kind is derived from the eForms type code instead of relying on `NoticeTypeCode@listName`, deadline parsing accepts both `TenderingTerms` and `TenderingProcess`, version IDs accept one or two digits, and single-lot results without `TenderLot` are accepted only when the notice has no project lots.
+
+**Search-only correction:** Local validation reported HTTP 200 for Search and HTTP 405 Human Verification for XML. Synchronization now requests only the six verified Search fields and never downloads XML. It deduplicates repeated values, normalizes publication dates as calendar dates, retains only unambiguous singleton country/CPV/reason values, and stores a single notice-level observation without linking independent arrays. A result reason (including `no-rece`) is not a confirmed outcome. Budgets, lot identifiers, and revision links are not available in this projection. Migration 0017 permits absent revision metadata, deduplicates by publication number, and retains existing detailed imports and their revision behavior. The same `--external-live` command applies migrations in its disposable cluster; apply migration 0017 locally before using the application connector. The corrected path has not been run live here.

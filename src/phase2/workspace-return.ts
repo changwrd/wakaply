@@ -2,7 +2,7 @@
 
 import {hasDemoReport} from '../demo/fixtures.ts';
 
-const paths=new Set(['/workspace','/workspace/profile','/workspace/requests','/workspace/requests/new','/workspace/saved','/workspace/admin','/workspace/admin/clusters',
+const paths=new Set(['/workspace','/workspace/profile','/workspace/requests','/workspace/requests/new','/workspace/saved','/workspace/admin','/workspace/admin/clusters','/workspace/admin/external',
  '/workspace/business','/workspace/business/missed-sales','/workspace/business/missed-sales/new','/workspace/business/requests',
  '/workspace/business/recurring','/workspace/business/members','/workspace/business/settings','/workspace/business/insights']);
 const id=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -40,6 +40,6 @@ export const signInDestination=(raw:string|undefined,locale:Locale)=>workspaceDe
 export const workspaceReturnHeader='x-wakaply-workspace-return';
 export function mfaDestination(raw:string|undefined,locale:Locale){
  const path=workspaceDestination(raw,locale);
- return path&&/^\/workspace\/(?:profile|admin(?:\/clusters)?)(?:\?|$)/.test(workspacePath(path,locale))?path:undefined;
+ return path&&/^\/workspace\/(?:profile|admin(?:\/(?:clusters|external))?)(?:\?|$)/.test(workspacePath(path,locale))?path:undefined;
 }
 export function mfaLink(destination:string){return `/account/mfa?${new URLSearchParams({returnTo:destination})}`;}

@@ -7,6 +7,9 @@ import postgres from 'postgres';
 import {migrateDatabase} from './db-migrations.mjs';
 import {saveDemandSignal} from '../src/phase2/demand-writes.ts';
 import {executeClusterPlan} from '../src/evidence/cluster-engine.ts';
+import {tedConnector,tedSearchEndpoint} from '../src/external/ted.ts';
+import {syncSource} from '../src/external/sync.ts';
+import {tedMock} from '../tests/fixtures/ted.mjs';
 
 // Creates a disposable PostgreSQL database, runs the real integration suite,
 // then seeds an isolated public-evidence fixture and launches the built app
@@ -17,6 +20,43 @@ const clusterPublication=clusters&&process.argv.includes('--cluster-publication'
 const discovery=process.argv.includes('--discovery');
 const interactiveReports=discovery&&process.argv.includes('--reports');
 const finalDiscovery=discovery&&process.argv.includes('--final-discovery');
+const externalPreview=process.argv.includes('--external');
+const externalLive=process.argv.includes('--external-live');
+if(externalPreview&&externalLive)throw Error('Use either --external or --external-live, not both.');
+if((externalPreview||externalLive)&&(clusters||discovery))throw Error('Use --external or --external-live by itself.');
+const option=(name)=>{
+ const inline=process.argv.find(arg=>arg.startsWith(`${name}=`));
+ if(inline)return inline.slice(name.length+1);
+ const index=process.argv.indexOf(name);return index>=0?process.argv[index+1]:undefined;
+};
+const requestedDay=option('--day');
+if(requestedDay&&!/^\d{4}-\d{2}-\d{2}$/.test(requestedDay))throw Error('Use --day YYYY-MM-DD.');
+function recentWeekdays(count=5){
+ const days=[],cursor=new Date();cursor.setUTCHours(0,0,0,0);
+ while(days.length<count){
+  const dow=cursor.getUTCDay();if(dow!==0&&dow!==6)days.push(cursor.toISOString().slice(0,10));
+  cursor.setUTCDate(cursor.getUTCDate()-1);
+ }
+ return days;
+}
+async function tedDayHasNotices(day){
+ const res=await fetch(tedSearchEndpoint,{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},
+  body:JSON.stringify({query:`publication-date=${day.replaceAll('-','')}`,fields:['publication-number'],
+   page:1,limit:1,scope:'ALL',paginationMode:'PAGE_NUMBER'}),signal:AbortSignal.timeout(8000),redirect:'error',cache:'no-store',credentials:'omit'});
+ if(res.status===429)throw Error('TED rate-limited the weekday probe; retry later.');
+ if(!res.ok)throw Error(`TED weekday probe failed (${res.status}).`);
+ const data=await res.json();
+ return Number.isInteger(data.totalNoticeCount)&&data.totalNoticeCount>0&&Array.isArray(data.notices)&&data.notices.length>0;
+}
+async function chooseLiveDay(){
+ if(requestedDay){
+  const today=new Date().toISOString().slice(0,10),earliest=new Date(Date.now()-30*86400000).toISOString().slice(0,10);
+  if(requestedDay>today||requestedDay<earliest)throw Error(`--day must be between ${earliest} and ${today} (UTC).`);
+  return requestedDay;
+ }
+ for(const day of recentWeekdays(5))if(await tedDayHasNotices(day))return day;
+ throw Error('No recent weekday with competition notices was found; pass --day YYYY-MM-DD.');
+}
 mkdirSync('test-results',{recursive:true});
 const root=realpathSync('test-results'),sandbox=mkdtempSync(join(root,'phase341-db-'));
 const data=join(sandbox,'data'),pwfile=join(sandbox,'bootstrap');
@@ -40,6 +80,8 @@ const queryFor=tx=>(text,...args)=>tx.unsafe(text,args);
 const makeUser=(name,admin=false)=>{const id=randomUUID();return {id,email:`${name}@fixture.invalid`,name,admin,token:`fixture.${Buffer.from(JSON.stringify({sub:id,aal:admin?'aal2':'aal1'})).toString('base64url')}.isolated`};};
 const admin=makeUser('evidence-admin',true),contributor=makeUser('evidence-contributor');
 const authUsers=[admin,contributor];
+const aal1Admin=makeUser('external-aal1');
+if(externalPreview){aal1Admin.admin=true;authUsers.push(aal1Admin);}
 let mock,db,seedAdmin;
 try{
  writeFileSync(pwfile,secret+'\n',{mode:0o600,flag:'wx'});
@@ -72,6 +114,51 @@ try{
  const profiles=[admin,contributor,...Array.from({length:4},(_,index)=>makeUser(`evidence-peer-${index}`))];
  for(const user of profiles)await seedAdmin`insert into wakaply.profiles(id,email,display_name,platform_admin) values(${user.id},${user.email},${user.name},${user.admin})`;
  const sources=[];const topic='food-storage';const epoch='2024-10-01';
+ if(externalPreview){
+  await seedAdmin`insert into wakaply.profiles(id,email,platform_admin) values(${aal1Admin.id},${aal1Admin.email},true)`;
+  const day=new Date().toISOString().slice(0,10);
+  const status=await syncSource({...tedConnector(tedMock(day)),enabled:()=>true},day,{
+   begin:(code,date)=>as(admin,async tx=>(await tx`select wakaply.external_begin(${code},${date}::date) as run`)[0].run),
+   save:(run,notice)=>as(admin,async tx=>(await tx`select wakaply.external_import(${run},${tx.json(notice)}) as ok`)[0].ok),
+   finish:(run,state,duplicates,excluded,wait)=>as(admin,tx=>tx`select wakaply.external_finish(${run},${state},${duplicates},${excluded},${wait})`)
+  });
+  if(status!=='completed')throw Error('Mock TED synchronization did not complete.');
+ }else if(externalLive){
+  const day=await chooseLiveDay();
+  const previous={sync:process.env.WAKAPLY_TED_SYNC_ENABLED,review:process.env.WAKAPLY_TED_REUSE_REVIEWED};
+  process.env.WAKAPLY_TED_SYNC_ENABLED='on';process.env.WAKAPLY_TED_REUSE_REVIEWED='yes';
+  let status;
+  try{
+   status=await syncSource(tedConnector(),day,{
+    begin:(code,date)=>as(admin,async tx=>(await tx`select wakaply.external_begin(${code},${date}::date) as run`)[0].run),
+    save:(run,notice)=>as(admin,async tx=>(await tx`select wakaply.external_import(${run},${tx.json(notice)}) as ok`)[0].ok),
+    finish:(run,state,duplicates,excluded,wait)=>as(admin,tx=>tx`select wakaply.external_finish(${run},${state},${duplicates},${excluded},${wait})`)
+   },AbortSignal.timeout(28000));
+  }finally{
+   if(previous.sync===undefined)delete process.env.WAKAPLY_TED_SYNC_ENABLED;else process.env.WAKAPLY_TED_SYNC_ENABLED=previous.sync;
+   if(previous.review===undefined)delete process.env.WAKAPLY_TED_REUSE_REVIEWED;else process.env.WAKAPLY_TED_REUSE_REVIEWED=previous.review;
+  }
+  const [{data}]=await as(admin,tx=>tx`select wakaply.external_inspect('ted') as data`);
+  const [{signals,contributions,findings,notices,lots,publications}]=await seedAdmin`select
+   (select count(*) from wakaply.demand_signals)::int as signals,
+   (select count(*) from wakaply.evidence_contributions)::int as contributions,
+   (select count(*) from wakaply.evidence_findings)::int as findings,
+   (select count(*) from wakaply.external_notices)::int as notices,
+   (select count(*) from wakaply.external_lots)::int as lots,
+   coalesce((select json_agg(publication order by publication) from wakaply.external_notices),'[]'::json) as publications`;
+  const publicRows=await db.begin(async tx=>{
+   await tx`select set_config('wakaply.actor','',true),set_config('wakaply.aal','',true)`;
+   return tx`select wakaply.evidence_public() as data`;
+  });
+  const run=data.runs[0]??{imported:0,duplicates:0,excluded:0};
+  const references=publications.map(id=>tedConnector().noticeUrl(id));
+  console.log('\nLIVE TED VALIDATION (disposable PostgreSQL)');
+  console.log(`day=${day} status=${status} imported=${run.imported} duplicates=${run.duplicates} excluded=${run.excluded} failed=${status==='completed'||status==='bounded'?0:1}`);
+  console.log(`private storage: notices=${notices} lots=${lots} demand_signals=${signals} contributions=${contributions} public_findings=${findings} evidence_public_rows=${publicRows.length}`);
+  console.log('official references:');for(const url of references)console.log(`  ${url}`);
+  if(status!=='completed'&&status!=='bounded')process.exitCode=1;
+  if(signals||contributions||findings||publicRows.length)throw Error('External observations leaked into public or personal tables.');
+ }else{
  for(const [index,user] of profiles.slice(1).entries()){
   const signal=(await as(user,tx=>saveDemandSignal(queryFor(tx),{
    key:randomUUID(),description:clusters?'Fictional cabinet with standardized requirements':`Fictional storage fixture ${index+1}`,category:'food',kind:'product',country:'NG',location:'Fixture district',
@@ -130,7 +217,9 @@ try{
   await as(admin,tx=>tx`select wakaply.cluster_group_decide(${groupId},'confirm',0)`);
   await as(admin,tx=>tx`select wakaply.cluster_publish(${groupId},1,'NG',${epoch}::date)`);
  }
+ }
 
+ if(!externalLive){
  mock=await listen(async(req,res)=>{
   res.setHeader('content-type','application/json');
   if(req.method==='POST'&&req.url==='/auth/v1/token?grant_type=password'){
@@ -148,22 +237,25 @@ try{
   ...process.env,NEXT_TELEMETRY_DISABLED:'1',WAKAPLY_DATABASE_URL:runtimeUrl,WAKAPLY_SESSION_KEY:randomBytes(32).toString('base64url'),
   WAKAPLY_AUTH_MODE:'supabase',SUPABASE_URL:origin(portOf(mock)),SUPABASE_PUBLISHABLE_KEY:'sb_publishable_isolated_mock',WAKAPLY_ORIGIN:webOrigin,
   WAKAPLY_AI_ENABLED:'off',WAKAPLY_INSIGHTS_ENABLED:'off',WAKAPLY_PUBLIC_CLUSTERING_ENABLED:'off',
-  WAKAPLY_PUBLIC_EVIDENCE_ENABLED:clusters&&!clusterPublication&&!discovery?'off':'on',FIREWORKS_API_KEY:''
+  WAKAPLY_PUBLIC_EVIDENCE_ENABLED:externalPreview||clusters&&!clusterPublication&&!discovery?'off':'on',FIREWORKS_API_KEY:'',
+  WAKAPLY_TED_SYNC_ENABLED:'off',WAKAPLY_TED_REUSE_REVIEWED:'no'
  });
  app.stdout.pipe(process.stdout);app.stderr.pipe(process.stderr);
  await ready(app,/Ready in/);
- const specs=finalDiscovery?['discover-published.spec.ts','navigation.spec.ts','phase-one.spec.ts']:
+ const specs=externalPreview?['external-sources.spec.ts']:finalDiscovery?['discover-published.spec.ts','navigation.spec.ts','phase-one.spec.ts']:
   [discovery?'discover-published.spec.ts':clusters?'public-cluster-review.spec.ts':'public-evidence.spec.ts'];
  const playwright=start(process.execPath,['node_modules/playwright/cli.js','test',...specs,'--workers=1','--trace=off',
-  finalDiscovery?'--output=test-results/phase343d-browser':interactiveReports?'--output=test-results/phase343c-browser':discovery?'--output=test-results/phase343b-browser':clusterPublication?'--output=test-results/phase343a-browser':clusters?'--output=test-results/phase342b-browser':'--output=test-results/phase341-browser'],{
+  externalPreview?'--output=test-results/phase35a-browser':finalDiscovery?'--output=test-results/phase343d-browser':interactiveReports?'--output=test-results/phase343c-browser':discovery?'--output=test-results/phase343b-browser':clusterPublication?'--output=test-results/phase343a-browser':clusters?'--output=test-results/phase342b-browser':'--output=test-results/phase341-browser'],{
   ...process.env,PLAYWRIGHT_PUBLIC_EVIDENCE_ORIGIN:webOrigin,
   PLAYWRIGHT_CLUSTER_REVIEW:clusters?'on':'off',
   PLAYWRIGHT_CLUSTER_PUBLICATION:clusterPublication?'on':'off',
   PLAYWRIGHT_DISCOVERY:discovery?'on':'off',
-  PLAYWRIGHT_PUBLIC_EVIDENCE_FIXTURE:JSON.stringify({admin:admin.email,contributor:contributor.email,source:sources[0].signal,topic,country:'NG',period:epoch})
+  PLAYWRIGHT_EXTERNAL:externalPreview?'on':'off',
+  PLAYWRIGHT_PUBLIC_EVIDENCE_FIXTURE:JSON.stringify({admin:admin.email,contributor:contributor.email,aal1:aal1Admin.email,source:sources[0]?.signal,topic,country:'NG',period:epoch})
  });
  playwright.stdout.pipe(process.stdout);playwright.stderr.pipe(process.stderr);
  process.exitCode=await new Promise((resolve,reject)=>{playwright.once('error',reject);playwright.once('exit',code=>resolve(code??1));});
+ }
  }
 }finally{
  await db?.end({timeout:3});await seedAdmin?.end({timeout:3});mock?.close();
