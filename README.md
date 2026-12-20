@@ -29,7 +29,7 @@ Wakaply is a multilingual demand intelligence application built for the **Firewo
 
 ![Wakaply homepage — genuine application build](docs/assets/home.png)
 
-*Genuine Wakaply homepage. Demonstration reports are fictional and clearly labeled.*
+_Genuine Wakaply homepage. Demonstration reports are fictional and clearly labeled._
 
 ## Table of contents
 
@@ -86,13 +86,13 @@ The product is intentionally conservative:
 
 ### Verified status
 
-| Area | Current status |
-| --- | --- |
-| Fictional demonstration data | Authored fixtures in `src/demo/`; clearly labeled; no real customer records. |
-| Live-verified business AI matching | DeepSeek V4.1 Flash 1214 with `reasoning_effort: none` evaluated live on fictional multilingual benchmarks. Accuracy is limited and human review is mandatory. |
-| Live-verified TED ingestion | Bounded TED Search API validation imported 12 genuine notices in a disposable PostgreSQL environment with zero failures and zero public exposure. Search-only; no XML downloads. |
-| External AI interpretation | Implemented with strict structured output, mocked provider tests and disposable PostgreSQL. **Not yet verified with live Fireworks inference.** Disabled by default. |
-| Public evidence publication | Thresholded, consent-based and human-approved. No live publication was enabled for this update. |
+| Area                               | Current status                                                                                                                                                                   |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fictional demonstration data       | Authored fixtures in `src/demo/`; clearly labeled; no real customer records.                                                                                                     |
+| Live-verified business AI matching | DeepSeek V4.1 Flash 1214 with `reasoning_effort: none` evaluated live on fictional multilingual benchmarks. Accuracy is limited and human review is mandatory.                   |
+| Live-verified TED ingestion        | Bounded TED Search API validation imported 12 genuine notices in a disposable PostgreSQL environment with zero failures and zero public exposure. Search-only; no XML downloads. |
+| External AI interpretation         | Implemented with strict structured output, mocked provider tests and disposable PostgreSQL. **Not yet verified with live Fireworks inference.** Disabled by default.             |
+| Public evidence publication        | Thresholded, consent-based and human-approved. No live publication was enabled for this update.                                                                                  |
 
 ## The problem
 
@@ -179,7 +179,7 @@ Search and filters use only approved fields: topic, country, category, demand ty
 
 ![Interactive geographic discovery — fictional examples](docs/assets/discovery-map.png)
 
-*Genuine application build using fictional example data. Highlighted countries reflect displayed fictional reports; neutral shading does not imply zero demand.*
+_Genuine application build using fictional example data. Highlighted countries reflect displayed fictional reports; neutral shading does not imply zero demand._
 
 ## Customer requests and consent
 
@@ -207,7 +207,7 @@ AI analysis is disabled by default. Existing review and consent controls remain 
 
 ![Business demand insights — isolated fictional workspace fixture](docs/assets/business-insights.png)
 
-*Isolated preview with fictional workspace records. Counts are source records or pairs, not unique customers; related alternatives are excluded from equivalent totals.*
+_Isolated preview with fictional workspace records. Counts are source records or pairs, not unique customers; related alternatives are excluded from equivalent totals._
 
 ## Missed sales and recurring requests
 
@@ -231,7 +231,7 @@ Search-only observations are notice-level. They do not infer lot relationships, 
 
 ![External sources — isolated preview with fictional TED fixtures](docs/assets/external-sources.png)
 
-*Isolated preview using fictional TED fixtures and a mocked AI interpretation. This is not live TED data and external AI interpretation has not been live-verified with Fireworks.*
+_Isolated preview using fictional TED fixtures and a mocked AI interpretation. This is not live TED data and external AI interpretation has not been live-verified with Fireworks._
 
 ## Interactive geographic discovery
 
@@ -262,7 +262,7 @@ Published reports expose only sanitized, currently eligible aggregate evidence. 
 
 ![Demand report and evidence visualization — fictional demonstration](docs/assets/demand-report.png)
 
-*Fictional demonstration report showing evidence connections, budget intelligence, scenario simulation and interpretation guidance.*
+_Fictional demonstration report showing evidence connections, budget intelligence, scenario simulation and interpretation guidance._
 
 ## Budget analysis and scenario simulation
 
@@ -277,7 +277,7 @@ The fictional scenario simulator:
 
 ![Budget simulator — fictional demonstration](docs/assets/budget-simulator.png)
 
-*Fictional scenario simulator. Proposed prices are user assumptions, not observed market demand.*
+_Fictional scenario simulator. Proposed prices are user assumptions, not observed market demand._
 
 ## Administrator moderation and human review
 
@@ -292,7 +292,7 @@ Administrator routes require platform-admin authorization and AAL2 MFA. They sup
 
 ![Administrator evidence review — isolated fictional evidence fixture](docs/assets/admin-evidence-review.png)
 
-*Isolated preview using fictional evidence fixtures. Confirming a relationship never automatically publishes it.*
+_Isolated preview using fictional evidence fixtures. Confirming a relationship never automatically publishes it._
 
 ## Fireworks AI integration
 
@@ -417,19 +417,19 @@ Expanded diagrams and boundaries are in [`docs/architecture.md`](docs/architectu
 
 ## Technology stack
 
-| Layer | Technology |
-| --- | --- |
-| Application | Next.js 16 App Router, React 19, TypeScript |
-| Styling | Tailwind/PostCSS plus custom Wakaply CSS |
-| Localization | next-intl, nine locales, RTL |
-| Data | PostgreSQL, Drizzle ORM, postgres.js, RLS |
+| Layer          | Technology                                                        |
+| -------------- | ----------------------------------------------------------------- |
+| Application    | Next.js 16 App Router, React 19, TypeScript                       |
+| Styling        | Tailwind/PostCSS plus custom Wakaply CSS                          |
+| Localization   | next-intl, nine locales, RTL                                      |
+| Data           | PostgreSQL, Drizzle ORM, postgres.js, RLS                         |
 | Authentication | Supabase Auth adapter, Google OAuth/PKCE, encrypted sessions, MFA |
-| Validation | Zod, JSON Schema, server-side allowlists |
-| AI | Server-only Fireworks Chat Completions adapter |
-| Maps | Locally bundled SVG world paths |
-| Classification | CPV 2008 division vocabulary |
-| Testing | Node test runner, Playwright, disposable PostgreSQL harnesses |
-| CI | GitHub Actions, Dependabot |
+| Validation     | Zod, JSON Schema, server-side allowlists                          |
+| AI             | Server-only Fireworks Chat Completions adapter                    |
+| Maps           | Locally bundled SVG world paths                                   |
+| Classification | CPV 2008 division vocabulary                                      |
+| Testing        | Node test runner, Playwright, disposable PostgreSQL harnesses     |
+| CI             | GitHub Actions, Dependabot                                        |
 
 ## Repository layout
 
@@ -531,45 +531,45 @@ npm run test:db
 
 ## Environment variable reference
 
-| Variable | Default / placeholder | Purpose |
-| --- | --- | --- |
-| `WAKAPLY_AUTH_MODE` | `off` | `off`, `test` or `supabase`. Production must use `supabase`. |
-| `WAKAPLY_ORIGIN` | `http://localhost:3001` | Exact origin for same-origin checks and links. |
-| `WAKAPLY_DATABASE_URL` | empty | Restricted runtime connection. |
-| `WAKAPLY_MIGRATION_URL` | empty | Trusted migrator connection. |
-| `WAKAPLY_TEST_DATABASE_URL` / `WAKAPLY_TEST_MIGRATION_URL` | empty | Dedicated test database connections. |
-| `WAKAPLY_SESSION_KEY` | empty | Base64url encoding of exactly 32 random bytes. |
-| `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` | empty | Server-side Supabase Auth configuration. |
-| `WAKAPLY_TEST_MAIL` / `WAKAPLY_TEST_AUTH_DEBUG` | `off` | Test-only local preview controls. |
-| `WAKAPLY_AI_ENABLED` | `off` | Global AI opt-in. |
-| `WAKAPLY_INSIGHTS_ENABLED` | `off` | Organization insight analysis opt-in. |
-| `WAKAPLY_PUBLIC_CLUSTERING_ENABLED` | `off` | Public evidence clustering opt-in. |
-| `WAKAPLY_PUBLIC_EVIDENCE_ENABLED` | `off` | Public projection/API switch. |
-| `WAKAPLY_TED_SYNC_ENABLED` | `off` | External TED synchronization switch. |
-| `WAKAPLY_TED_REUSE_REVIEWED` | `no` | Operator confirmation of TED reuse terms. |
-| `WAKAPLY_EXTERNAL_AI_ENABLED` | `off` | External procurement AI interpretation opt-in. |
-| `WAKAPLY_AI_CAP_USD` | `0.25` | Shared AI spending cap, maximum `0.25`. |
-| `FIREWORKS_API_KEY` | empty | Server-only Fireworks credential when AI is enabled. |
-| `FIREWORKS_MODEL` / `FIREWORKS_PRICING_MODEL` | empty | Exact model and matching pricing model. |
-| `FIREWORKS_INPUT_USD_PER_MILLION` / `FIREWORKS_OUTPUT_USD_PER_MILLION` | empty | Positive explicit USD rates. |
-| `FIREWORKS_MAX_INPUT_TOKENS` / `FIREWORKS_MAX_OUTPUT_TOKENS` | `256` / `32` | Conservative token ceilings. |
-| `FIREWORKS_TIMEOUT_MS` | `8000` | Whole-request timeout. |
+| Variable                                                               | Default / placeholder   | Purpose                                                      |
+| ---------------------------------------------------------------------- | ----------------------- | ------------------------------------------------------------ |
+| `WAKAPLY_AUTH_MODE`                                                    | `off`                   | `off`, `test` or `supabase`. Production must use `supabase`. |
+| `WAKAPLY_ORIGIN`                                                       | `http://localhost:3001` | Exact origin for same-origin checks and links.               |
+| `WAKAPLY_DATABASE_URL`                                                 | empty                   | Restricted runtime connection.                               |
+| `WAKAPLY_MIGRATION_URL`                                                | empty                   | Trusted migrator connection.                                 |
+| `WAKAPLY_TEST_DATABASE_URL` / `WAKAPLY_TEST_MIGRATION_URL`             | empty                   | Dedicated test database connections.                         |
+| `WAKAPLY_SESSION_KEY`                                                  | empty                   | Base64url encoding of exactly 32 random bytes.               |
+| `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY`                            | empty                   | Server-side Supabase Auth configuration.                     |
+| `WAKAPLY_TEST_MAIL` / `WAKAPLY_TEST_AUTH_DEBUG`                        | `off`                   | Test-only local preview controls.                            |
+| `WAKAPLY_AI_ENABLED`                                                   | `off`                   | Global AI opt-in.                                            |
+| `WAKAPLY_INSIGHTS_ENABLED`                                             | `off`                   | Organization insight analysis opt-in.                        |
+| `WAKAPLY_PUBLIC_CLUSTERING_ENABLED`                                    | `off`                   | Public evidence clustering opt-in.                           |
+| `WAKAPLY_PUBLIC_EVIDENCE_ENABLED`                                      | `off`                   | Public projection/API switch.                                |
+| `WAKAPLY_TED_SYNC_ENABLED`                                             | `off`                   | External TED synchronization switch.                         |
+| `WAKAPLY_TED_REUSE_REVIEWED`                                           | `no`                    | Operator confirmation of TED reuse terms.                    |
+| `WAKAPLY_EXTERNAL_AI_ENABLED`                                          | `off`                   | External procurement AI interpretation opt-in.               |
+| `WAKAPLY_AI_CAP_USD`                                                   | `0.25`                  | Shared AI spending cap, maximum `0.25`.                      |
+| `FIREWORKS_API_KEY`                                                    | empty                   | Server-only Fireworks credential when AI is enabled.         |
+| `FIREWORKS_MODEL` / `FIREWORKS_PRICING_MODEL`                          | empty                   | Exact model and matching pricing model.                      |
+| `FIREWORKS_INPUT_USD_PER_MILLION` / `FIREWORKS_OUTPUT_USD_PER_MILLION` | empty                   | Positive explicit USD rates.                                 |
+| `FIREWORKS_MAX_INPUT_TOKENS` / `FIREWORKS_MAX_OUTPUT_TOKENS`           | `256` / `32`            | Conservative token ceilings.                                 |
+| `FIREWORKS_TIMEOUT_MS`                                                 | `8000`                  | Whole-request timeout.                                       |
 
 ## Local development
 
-| Page | Route |
-| --- | --- |
-| Home | `/en` |
-| Discover examples | `/en/discover` |
-| Published demand | `/en/discover?view=published` |
-| Sample report | `/en/discover/shared-cold-storage` |
-| Express a need | `/en/express-a-need` |
-| For businesses | `/en/for-businesses` |
-| Workspace | `/en/workspace` |
-| Business demand insights | `/en/workspace/business/insights` |
-| Administration | `/en/workspace/admin` |
-| Cluster review | `/en/workspace/admin/clusters` |
-| External sources | `/en/workspace/admin/external` |
+| Page                     | Route                              |
+| ------------------------ | ---------------------------------- |
+| Home                     | `/en`                              |
+| Discover examples        | `/en/discover`                     |
+| Published demand         | `/en/discover?view=published`      |
+| Sample report            | `/en/discover/shared-cold-storage` |
+| Express a need           | `/en/express-a-need`               |
+| For businesses           | `/en/for-businesses`               |
+| Workspace                | `/en/workspace`                    |
+| Business demand insights | `/en/workspace/business/insights`  |
+| Administration           | `/en/workspace/admin`              |
+| Cluster review           | `/en/workspace/admin/clusters`     |
+| External sources         | `/en/workspace/admin/external`     |
 
 Isolated preview harnesses (disposable PostgreSQL, mocked auth/providers, no live inference):
 
@@ -583,21 +583,21 @@ The live modes require network access and explicit operator action. The manual A
 
 ## Available commands
 
-| Command | Purpose |
-| --- | --- |
-| `npm run dev` | Start Next.js development server on port 3001. |
-| `npm run build` | Production build. |
-| `npm run start` | Start production server. |
-| `npm run typecheck` | TypeScript check. |
-| `npm run lint` | ESLint. |
-| `npm test` | Unit tests. |
-| `npm run test:browser` | Playwright browser tests. |
-| `npm run db:setup` / `db:verify` / `db:migrate` | Local database provisioning and migrations. |
-| `npm run test:db` | Disposable PostgreSQL integration suite. |
-| `npm run ai:check` | Local AI configuration check without inference. |
-| `npm run ai:evaluate` | Offline semantic benchmark evaluation. |
-| `npm run evidence:preview` | Isolated external/public evidence preview harness. |
-| `npm run auth:preview` | Isolated authentication preview. |
+| Command                                         | Purpose                                            |
+| ----------------------------------------------- | -------------------------------------------------- |
+| `npm run dev`                                   | Start Next.js development server on port 3001.     |
+| `npm run build`                                 | Production build.                                  |
+| `npm run start`                                 | Start production server.                           |
+| `npm run typecheck`                             | TypeScript check.                                  |
+| `npm run lint`                                  | ESLint.                                            |
+| `npm test`                                      | Unit tests.                                        |
+| `npm run test:browser`                          | Playwright browser tests.                          |
+| `npm run db:setup` / `db:verify` / `db:migrate` | Local database provisioning and migrations.        |
+| `npm run test:db`                               | Disposable PostgreSQL integration suite.           |
+| `npm run ai:check`                              | Local AI configuration check without inference.    |
+| `npm run ai:evaluate`                           | Offline semantic benchmark evaluation.             |
+| `npm run evidence:preview`                      | Isolated external/public evidence preview harness. |
+| `npm run auth:preview`                          | Isolated authentication preview.                   |
 
 Windows users can use the npm commands directly; `Makefile` wraps the same targets for Unix-like environments.
 
@@ -655,11 +655,11 @@ See [`SECURITY.md`](SECURITY.md) for responsible disclosure and security boundar
 
 ## Licensing
 
-The project license is proposed as MIT in [`LICENSE`](LICENSE), copyright 2026 **Mujeeb Olamilekan Adewale**. Review and confirm the license before public release. Third-party software, geographic boundaries, CPV vocabulary and TED data remain subject to their own licenses and terms; see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), `public/world-map-notice.txt` and `public/cpv-vocabulary-notice.txt`.
+The project license is proposed as MIT in [`LICENSE`](LICENSE), copyright 2026 **Mujeeb Adewale**. Review and confirm the license before public release. Third-party software, geographic boundaries, CPV vocabulary and TED data remain subject to their own licenses and terms; see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), `public/world-map-notice.txt` and `public/cpv-vocabulary-notice.txt`.
 
 ## Acknowledgments and authorship
 
-- **Creator and solo developer:** Mujeeb Olamilekan Adewale
+- **Creator and solo developer:** Mujeeb Adewale
 - **AI development tools:** OpenAI Codex and Fireworks Nexus Auto
 - **Runtime AI provider:** Fireworks AI (optional, server-only, disabled by default)
 - **Public data sources:** TED / Publications Office of the European Union and CPV 2008 division vocabulary

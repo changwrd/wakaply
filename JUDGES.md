@@ -91,21 +91,21 @@ Open `docs/architecture.md` or `docs/ai.md`. Summarize:
 
 ## Exact working demonstration routes
 
-| Route | Access | Purpose |
-| --- | --- | --- |
-| `/en` | Public | Homepage and fictional examples |
-| `/en/discover` | Public | Explore examples, filters, world map, country list |
-| `/en/discover?view=published` | Public | Published demand or honest empty state |
-| `/en/discover/shared-cold-storage` | Public | Fictional report, evidence map, budget and simulator |
-| `/en/express-a-need` | Public | Local/account request flow |
-| `/en/for-businesses` | Public | Missed-sale entry and business value story |
-| `/en/how-it-works` | Public | Product explanation |
-| `/en/account/signin` | Public | Sign-in |
-| `/en/workspace` | Authenticated | Personal workspace |
-| `/en/workspace/business/insights` | Organization member | Demand insights and evidence review |
-| `/en/workspace/admin` | MFA administrator | Moderation and evidence administration |
-| `/en/workspace/admin/clusters` | MFA administrator | Cluster review and publication readiness |
-| `/en/workspace/admin/external` | MFA administrator | TED observations and external AI review |
+| Route                              | Access              | Purpose                                              |
+| ---------------------------------- | ------------------- | ---------------------------------------------------- |
+| `/en`                              | Public              | Homepage and fictional examples                      |
+| `/en/discover`                     | Public              | Explore examples, filters, world map, country list   |
+| `/en/discover?view=published`      | Public              | Published demand or honest empty state               |
+| `/en/discover/shared-cold-storage` | Public              | Fictional report, evidence map, budget and simulator |
+| `/en/express-a-need`               | Public              | Local/account request flow                           |
+| `/en/for-businesses`               | Public              | Missed-sale entry and business value story           |
+| `/en/how-it-works`                 | Public              | Product explanation                                  |
+| `/en/account/signin`               | Public              | Sign-in                                              |
+| `/en/workspace`                    | Authenticated       | Personal workspace                                   |
+| `/en/workspace/business/insights`  | Organization member | Demand insights and evidence review                  |
+| `/en/workspace/admin`              | MFA administrator   | Moderation and evidence administration               |
+| `/en/workspace/admin/clusters`     | MFA administrator   | Cluster review and publication readiness             |
+| `/en/workspace/admin/external`     | MFA administrator   | TED observations and external AI review              |
 
 Change `/en` to `zh`, `es`, `fr`, `ar`, `he`, `de`, `ko` or `ja` for the other supported languages.
 
@@ -153,7 +153,7 @@ Fireworks Nexus Auto and OpenAI Codex were used as AI development tools during t
 - **OpenAI Codex** assisted with repository inspection, implementation support, test authoring, debugging and documentation.
 - **Fireworks Nexus Auto** supported Fireworks integration iteration and model-configuration review.
 
-The project creator, **Mujeeb Olamilekan Adewale**, remains responsible for architecture, security decisions, review and verification. AI-assisted code and documentation were checked against the actual repository and test suites. No real customer records or credentials were sent to development tools.
+The project creator, **Mujeeb Adewale**, remains responsible for architecture, security decisions, review and verification. AI-assisted code and documentation were checked against the actual repository and test suites. No real customer records or credentials were sent to development tools.
 
 ## Actual Fireworks API integration
 
@@ -192,14 +192,14 @@ The disposable previews use fictional fixtures, mocked authentication and mocked
 
 ## Honest implementation status and limitations
 
-| Area | Status |
-| --- | --- |
-| Fictional demonstrations | Complete and clearly labeled |
+| Area                               | Status                                                                                  |
+| ---------------------------------- | --------------------------------------------------------------------------------------- |
+| Fictional demonstrations           | Complete and clearly labeled                                                            |
 | Live-verified business AI matching | Evaluated on fictional multilingual benchmarks; accuracy limited; human review required |
-| Live-verified TED ingestion | 12 genuine notices imported in disposable validation; search-only; zero public exposure |
-| External AI interpretation | Implemented and mocked; **not live-verified with Fireworks** |
-| Public evidence publication | Implemented and thresholded; no live publication enabled for this update |
-| Hosted deployment | [Vercel](https://wakaply.vercel.app/en); see isolated previews for protected workflows |
+| Live-verified TED ingestion        | 12 genuine notices imported in disposable validation; search-only; zero public exposure |
+| External AI interpretation         | Implemented and mocked; **not live-verified with Fireworks**                            |
+| Public evidence publication        | Implemented and thresholded; no live publication enabled for this update                |
+| Hosted deployment                  | [Vercel](https://wakaply.vercel.app/en); see isolated previews for protected workflows  |
 
 Additional limitations: TED search-only imports are notice-level, no XML, budgets or lot relationships; no scheduler/background sync; no automatic publication; CPV coverage is a limited division vocabulary; the map is a generalized bundled basemap.
 
