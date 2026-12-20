@@ -1,6 +1,8 @@
 # Deployment Guide
 
-Wakaply is not currently deployed. This document describes the requirements for a controlled deployment without enabling external services by default.
+Wakaply’s official Vercel production origin is `https://wakaply.vercel.app`. The previous origin, `https://wakaply-bice.vercel.app`, is not canonical. This document describes the requirements for a controlled deployment without enabling external services by default.
+
+Public pages use locale-specific canonicals and Open Graph/Twitter metadata on the official origin. `/sitemap.xml` lists stable public routes and fictional reports with locale alternates; it does not index protected routes or evidence that can be withdrawn. `/robots.txt` advertises the sitemap and discourages crawling protected routes; authentication and authorization remain the actual access controls. Production operators should configure the exact `WAKAPLY_ORIGIN` in their deployment environment; local development origins are unchanged.
 
 ## Runtime requirements
 

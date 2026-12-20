@@ -2,6 +2,11 @@
 
 This file records actual repository milestones. It does not invent semantic versions, releases or publication dates.
 
+## Unreleased — Phase 4C
+
+- Expanded the localized homepage with filterable fictional reports, an interactive world map, a scenario preview, evidence-source and privacy explanations, and accessible FAQs.
+- Aligned public documentation, localized canonical and social metadata, robots rules and the sitemap with the official Vercel origin.
+
 ## Unreleased — Phase 4A
 
 - Added professional repository documentation, judge guide, architecture, deployment, privacy, AI, security and contribution documents.

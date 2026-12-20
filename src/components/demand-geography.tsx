@@ -8,15 +8,16 @@ type Tile={code:string;label:string;count:number};
 const paths:Readonly<Record<string,string>>=geometry;
 const shapes=Object.entries(paths);
 
-export function DemandGeography({locale,tiles,labels,selected,links,onSelect}:{
+export function DemandGeography({locale,tiles,labels,selected,links,onSelect,heading,description}:{
  locale:string;tiles:readonly Tile[];labels:ReturnType<typeof geographyLabels>;selected:string;
  links?:Readonly<Record<string,string>>;onSelect?:(code:string)=>void;
+ heading?:string;description?:string;
 }){
  const [hover,setHover]=useState(''),[focus,setFocus]=useState('');
  const byCode=new Map(tiles.map(tile=>[tile.code,tile]));
  const format=new Intl.NumberFormat(locale);
  const detail=(count:number)=>`${labels.count}: ${format.format(count)}`;
- const description=({label,count}:Tile)=>`${label} — ${detail(count)}`;
+ const tileDescription=({label,count}:Tile)=>`${label} — ${detail(count)}`;
  const active=hover||focus||selected;
  const activeTile=byCode.get(active);
  const activeLabel=activeTile?.label??labels.countries[active];
@@ -25,9 +26,9 @@ export function DemandGeography({locale,tiles,labels,selected,links,onSelect}:{
   <button type="button" onClick={()=>onSelect?.(code)} aria-pressed={code===selected}>{label}{count!==undefined&&<span className="geo-count">{detail(count)}</span>}</button>;
 
  return <section className="demand-geo" aria-labelledby="geo-heading">
-  <header><h2 id="geo-heading">{labels.title}</h2>{selected&&control('',labels.all)}</header>
+  <header><h2 id="geo-heading">{heading??labels.title}</h2>{selected&&control('',labels.all)}</header>
   {!tiles.length?<p>{labels.empty}</p>:<>
-   <p id="geo-hint" className="phase-hint">{labels.description}</p>
+   <p id="geo-hint" className="phase-hint">{description??labels.description}</p>
    <div className="geo-stage">
     <svg className="geo-world" viewBox="0 0 900 441" role="group" aria-labelledby="geo-heading" aria-describedby="geo-hint"
      onPointerLeave={()=>setHover('')}>
@@ -36,7 +37,7 @@ export function DemandGeography({locale,tiles,labels,selected,links,onSelect}:{
      {tiles.filter(({code})=>Object.hasOwn(paths,code)).map(tile=>{
       const {code}=tile;
       const attrs={
-       className:'geo-hit','data-country':code,'aria-label':description(tile),
+       className:'geo-hit','data-country':code,'aria-label':tileDescription(tile),
        onPointerEnter:()=>setHover(code),onFocus:()=>{setHover('');setFocus(code);},onBlur:()=>setFocus('')
       };
       const path=<path d={paths[code]}/>;

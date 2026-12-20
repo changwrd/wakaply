@@ -9,7 +9,13 @@ import {DiscoveryNav,PublishedDemandExplorer} from '@/evidence/discovery-ui';
 import {countryName} from '@/services/explore';
 import {geographyLabels} from '@/evidence/report-labels';
 import {FreshPublicView} from '@/evidence/fresh-public-view';
+import {messages} from '@/i18n/messages';
+import {publicMetadata} from '@/i18n/site';
 export const dynamic='force-dynamic';
+export async function generateMetadata({params}:{params:Promise<{locale:string}>}){
+ const {locale}=await params,safe=isLocale(locale)?locale:'en',t=messages(safe);
+ return publicMetadata({locale:safe,path:`/${safe}/discover`,title:`${t.discover} · Wakaply`,description:t.intro});
+}
 export default async function Page({params,searchParams}:{params:Promise<{locale:string}>;searchParams:Promise<Search>}){
  const {locale}=await params;if(!isLocale(locale))notFound();setRequestLocale(locale);
  const search=await searchParams,view=param(search,'view')==='published'?'published':'examples';

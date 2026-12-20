@@ -11,7 +11,14 @@ import {Bookmark} from '@/phase2/public-ui';
 import {countryName,currencyFormat,countFormat,dateFormat} from '@/services/explore';
 import {reportText} from '@/evidence/report-copy';
 import {ExampleBudget,Interpretation} from '@/evidence/report-panels';
+import {messages} from '@/i18n/messages';
+import {publicMetadata} from '@/i18n/site';
 export const generateStaticParams=()=>demoReports('en').map(({id})=>({id}));
+export async function generateMetadata({params}:{params:Promise<{locale:string;id:string}>}){
+ const {locale,id}=await params,safe=isLocale(locale)?locale:'en',report=demoReports(safe).find(item=>item.id===id);
+ if(!report)return {};
+ return publicMetadata({locale:safe,path:`/${safe}/discover/${id}`,title:`${report.title} · Wakaply`,description:messages(safe).demoDesc});
+}
 export default async function Page({params}:{params:Promise<{locale:string;id:string}>}){
  const {locale,id}=await params;if(!isLocale(locale))notFound();setRequestLocale(locale);
  const r=demoReports(locale).find(r=>r.id===id);if(!r)notFound();const t=await getTranslations({locale});

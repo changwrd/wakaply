@@ -269,3 +269,10 @@ The manually installed dependency tree and lockfile were available. Verified ver
 - Added curated screenshots in `docs/assets/` from the built app and isolated fictional previews, with provenance in `docs/assets/README.md`.
 - Added proposed MIT license, Makefile, optional local Git hook, CI workflow, Dependabot, PR/issue templates and `.editorconfig`.
 - No application business logic, `.env.local`, existing databases, AI activation, publication, deployment or commit changes were made.
+
+## December 20, 2026 — Phase 4C homepage and production domain
+
+- Preserved the hero and shared navigation. Expanded the homepage in all nine locales with fictional report filters, a country map linked to discovery, an evidence-to-solution preview using the existing simulator, evidence-source and AI limitations, FAQs, and a grouped footer.
+- Aligned public URLs, canonicals, social metadata, sitemap and robots rules with `https://wakaply.vercel.app`; left runtime and local authentication origins unchanged. The public homepage uses bundled fixtures and needs no database credentials.
+- Passed 116 unit tests, TypeScript, ESLint, the Webpack production build and 18 Chromium checks against a local production preview with external services off. Verified homepage hydration in all nine locales and English/Arabic/Hebrew layouts at 1440, 1024, 768, 375 and 320 pixels. An initial concurrent browser run lost trace artifacts; the isolated rerun passed.
+- Refreshed `docs/assets/home.png` and captured `public/og-image.png` from the built app. No database, credential or service changes; this revision was not deployed.

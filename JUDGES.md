@@ -31,6 +31,8 @@ Small entrepreneurs often lack market-research budgets. Wakaply gives them a dis
 
 ## Recommended four-minute demonstration
 
+The [hosted homepage](https://wakaply.vercel.app/en), [discovery map](https://wakaply.vercel.app/en/discover) and [shared cold storage example](https://wakaply.vercel.app/en/discover/shared-cold-storage) are public entry points. Use the local isolated previews below for protected workflows and controlled fixture data.
+
 ### 1. Home and product story (30 seconds)
 
 Open `http://localhost:3001/en`.
@@ -196,8 +198,8 @@ The disposable previews use fictional fixtures, mocked authentication and mocked
 | Live-verified business AI matching | Evaluated on fictional multilingual benchmarks; accuracy limited; human review required |
 | Live-verified TED ingestion | 12 genuine notices imported in disposable validation; search-only; zero public exposure |
 | External AI interpretation | Implemented and mocked; **not live-verified with Fireworks** |
-| Public evidence publication | Implemented and thresholded; not live-published or deployed |
-| Hosted deployment | Not configured |
+| Public evidence publication | Implemented and thresholded; no live publication enabled for this update |
+| Hosted deployment | [Vercel](https://wakaply.vercel.app/en); see isolated previews for protected workflows |
 
 Additional limitations: TED search-only imports are notice-level, no XML, budgets or lot relationships; no scheduler/background sync; no automatic publication; CPV coverage is a limited division vocabulary; the map is a generalized bundled basemap.
 
@@ -220,6 +222,6 @@ Additional limitations: TED search-only imports are notice-level, no XML, budget
 - Controlled live external AI interpretation with operator approval
 - Broader CPV/eForms coverage and controlled scheduled TED synchronization
 - More multilingual evaluation benchmarks and human-labeled calibration
-- Hosted production Supabase/PostgreSQL deployment with observability
+- Production Supabase/PostgreSQL observability and backup verification
 - Public discovery refinements and saved research workflows
 - Additional languages and accessibility validation

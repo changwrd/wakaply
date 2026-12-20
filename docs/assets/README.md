@@ -4,7 +4,7 @@ All screenshots were captured from the built Wakaply application. No private acc
 
 | File | Route / state | Data status |
 | --- | --- | --- |
-| `home.png` | `/en` | Genuine homepage; fictional example cards are labeled. |
+| `home.png` | `/en` (desktop viewport, Phase 4C) | Genuine homepage; fictional example cards are labeled. |
 | `discovery-map.png` | `/en/discover` | Fictional demonstration reports. |
 | `demand-report.png` | `/en/discover/shared-cold-storage` | Fictional demonstration report. |
 | `budget-simulator.png` | `/en/discover/shared-cold-storage` (cropped) | Fictional demonstration scenario. |

@@ -25,7 +25,7 @@
 
 Wakaply is a multilingual demand intelligence application built for the **Fireworks Ultra-Fast Buildathon** public GitHub submission. It turns first-party requests, business missed-sale records and permitted public procurement observations into reviewable evidence — without pretending that observations are sales, customers or guaranteed market demand.
 
-> **Live demo:** not yet deployed. Local routes and isolated preview instructions are below.
+> **Live demo:** [wakaply.vercel.app](https://wakaply.vercel.app/en). Local routes and isolated preview instructions are below.
 
 ![Wakaply homepage — genuine application build](docs/assets/home.png)
 
@@ -92,7 +92,7 @@ The product is intentionally conservative:
 | Live-verified business AI matching | DeepSeek V4.1 Flash 1214 with `reasoning_effort: none` evaluated live on fictional multilingual benchmarks. Accuracy is limited and human review is mandatory. |
 | Live-verified TED ingestion | Bounded TED Search API validation imported 12 genuine notices in a disposable PostgreSQL environment with zero failures and zero public exposure. Search-only; no XML downloads. |
 | External AI interpretation | Implemented with strict structured output, mocked provider tests and disposable PostgreSQL. **Not yet verified with live Fireworks inference.** Disabled by default. |
-| Public evidence publication | Thresholded, consent-based and human-approved. Not live-published or deployed in this repository state. |
+| Public evidence publication | Thresholded, consent-based and human-approved. No live publication was enabled for this update. |
 
 ## The problem
 
@@ -622,7 +622,7 @@ Automated checks use fictional fixtures, mocked authentication and mocked Firewo
 
 ## Deployment
 
-Wakaply is not currently deployed. See [`docs/deployment.md`](docs/deployment.md) for runtime requirements, environment variables, database provisioning, Supabase/MFA setup, service activation and release checks.
+Wakaply is hosted on Vercel at [wakaply.vercel.app](https://wakaply.vercel.app/en). See [`docs/deployment.md`](docs/deployment.md) for runtime requirements, environment variables, database provisioning, Supabase/MFA setup, service activation and release checks.
 
 `.github/workflows/ci.yml` runs clean dependency installation, TypeScript, ESLint, unit tests, production build and database-free browser checks. PostgreSQL integration tests are intentionally local/disposable because they require dedicated roles and databases.
 
@@ -631,7 +631,7 @@ Wakaply is not currently deployed. See [`docs/deployment.md`](docs/deployment.md
 - External AI interpretation is implemented and mocked but **not live-verified with Fireworks**.
 - TED ingestion is search-only and notice-level; no XML downloads, lot relationships, budgets, deadlines or revision links from search-only imports.
 - Business semantic matching has live fictional-benchmark results, but accuracy is limited and human review is mandatory.
-- No hosted deployment, production Supabase project, scheduled synchronization or automatic publication is configured.
+- A hosted homepage does not imply that protected workspaces or optional services are enabled. This update does not enable scheduled synchronization or automatic publication.
 - Public evidence publication thresholds and invalidation behavior are implemented, but real-world evidence is not published.
 - Geographic visualization uses a generalized bundled basemap, not authoritative live boundaries.
 - CPV coverage is a limited division vocabulary; review current European Commission reuse terms before external redistribution.
@@ -642,7 +642,7 @@ Wakaply is not currently deployed. See [`docs/deployment.md`](docs/deployment.md
 - Controlled live external AI interpretation with operator approval
 - Broader CPV/eForms coverage and controlled scheduled TED synchronization
 - More multilingual evaluation benchmarks and human calibration
-- Hosted production deployment with observability and backup verification
+- Production observability and backup verification
 - Additional discovery/reporting refinements and accessibility validation
 
 ## Contributing

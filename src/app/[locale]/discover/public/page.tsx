@@ -7,7 +7,12 @@ import {PublishedRows} from '@/phase2/public-ui';
 import {textFor} from '@/phase2/copy';
 import {categories,kinds} from '@/phase2/rules';
 import {param,Field,Button,RegionOptions,type Search} from '@/phase2/ui';
+import {publicMetadata} from '@/i18n/site';
 export const dynamic='force-dynamic';
+export async function generateMetadata({params}:{params:Promise<{locale:string}>}){
+ const {locale}=await params,safe=isLocale(locale)?locale:'en',t=textFor(safe);
+ return publicMetadata({locale:safe,path:`/${safe}/discover/public`,title:`${t('liveRequests')} · Wakaply`,description:t('liveNote')});
+}
 export default async function Page({params,searchParams}:{params:Promise<{locale:string}>;searchParams:Promise<Search>}){
  const {locale}=await params;if(!isLocale(locale))notFound();setRequestLocale(locale);const t=textFor(locale),search=await searchParams;
  const filters={q:param(search,'q').trim().slice(0,100),country:param(search,'country').trim(),category:param(search,'category').trim(),kind:param(search,'kind').trim(),order:param(search,'order').trim()};
