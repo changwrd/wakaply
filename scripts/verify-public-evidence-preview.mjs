@@ -22,8 +22,19 @@ const interactiveReports=discovery&&process.argv.includes('--reports');
 const finalDiscovery=discovery&&process.argv.includes('--final-discovery');
 const externalPreview=process.argv.includes('--external');
 const externalLive=process.argv.includes('--external-live');
+const externalAiReview=process.argv.includes('--external-ai-review');
 if(externalPreview&&externalLive)throw Error('Use either --external or --external-live, not both.');
 if((externalPreview||externalLive)&&(clusters||discovery))throw Error('Use --external or --external-live by itself.');
+if(externalAiReview&&!externalLive)throw Error('Use --external-ai-review with --external-live.');
+const keepReview=externalLive&&externalAiReview;
+const reviewFireworksKeys=['FIREWORKS_API_KEY','FIREWORKS_MODEL','FIREWORKS_PRICING_MODEL','FIREWORKS_INPUT_USD_PER_MILLION',
+ 'FIREWORKS_OUTPUT_USD_PER_MILLION','FIREWORKS_MAX_INPUT_TOKENS','FIREWORKS_MAX_OUTPUT_TOKENS','FIREWORKS_TIMEOUT_MS','WAKAPLY_AI_CAP_USD'];
+const reviewFireworks=Object.fromEntries(reviewFireworksKeys.flatMap(key=>process.env[key]===undefined?[]:[[key,process.env[key]]]));
+function reviewEnvironment(overrides){
+ const env={...process.env,...reviewFireworks,...overrides};
+ for(const key of Object.keys(env))if(key.startsWith('FIREWORKS_')&&!reviewFireworksKeys.includes(key))delete env[key];
+ return env;
+}
 const option=(name)=>{
  const inline=process.argv.find(arg=>arg.startsWith(`${name}=`));
  if(inline)return inline.slice(name.length+1);
@@ -229,7 +240,7 @@ try{
  }
  }
 
- if(!externalLive){
+ if(!externalLive||keepReview){
  mock=await listen(async(req,res)=>{
   res.setHeader('content-type','application/json');
   if(req.method==='POST'&&req.url==='/auth/v1/token?grant_type=password'){
@@ -244,14 +255,44 @@ try{
   res.statusCode=401;res.end('{}');
  });
  const app=start(process.execPath,['node_modules/next/dist/bin/next','start','--hostname','127.0.0.1','--port',String(webPort)],{
-  ...process.env,NEXT_TELEMETRY_DISABLED:'1',WAKAPLY_DATABASE_URL:runtimeUrl,WAKAPLY_SESSION_KEY:randomBytes(32).toString('base64url'),
+  ...(keepReview?reviewEnvironment({}):process.env),NEXT_TELEMETRY_DISABLED:'1',WAKAPLY_DATABASE_URL:runtimeUrl,WAKAPLY_SESSION_KEY:randomBytes(32).toString('base64url'),
   WAKAPLY_AUTH_MODE:'supabase',SUPABASE_URL:origin(portOf(mock)),SUPABASE_PUBLISHABLE_KEY:'sb_publishable_isolated_mock',WAKAPLY_ORIGIN:webOrigin,
   WAKAPLY_AI_ENABLED:'off',WAKAPLY_INSIGHTS_ENABLED:'off',WAKAPLY_PUBLIC_CLUSTERING_ENABLED:'off',
   WAKAPLY_PUBLIC_EVIDENCE_ENABLED:externalPreview||clusters&&!clusterPublication&&!discovery?'off':'on',FIREWORKS_API_KEY:'',
-  WAKAPLY_TED_SYNC_ENABLED:'off',WAKAPLY_TED_REUSE_REVIEWED:'no'
+  WAKAPLY_TED_SYNC_ENABLED:'off',WAKAPLY_TED_REUSE_REVIEWED:'no',WAKAPLY_EXTERNAL_AI_ENABLED:'off',
+  ...(keepReview?{WAKAPLY_AI_ENABLED:'on',WAKAPLY_EXTERNAL_AI_ENABLED:'on',WAKAPLY_PUBLIC_EVIDENCE_ENABLED:'off',...reviewFireworks}:{})
  });
  app.stdout.pipe(process.stdout);app.stderr.pipe(process.stderr);
  await ready(app,/Ready in/);
+ if(keepReview){
+  const [{count}]=await seedAdmin`select count(*)::int as count from wakaply.external_interpretations`;
+  if(count!==0)throw Error('Review preview must start without an existing AI interpretation.');
+  let stopped=false;
+  const monitor=setInterval(async()=>{
+   if(stopped)return;
+   try{
+    const [{count:used}]=await seedAdmin`select count(*)::int as count from wakaply.external_interpretations`;
+    if(used>=1){
+     stopped=true;clearInterval(monitor);
+     await seedAdmin`update wakaply.ai_budget set halted=true where singleton`;
+     console.log('One external AI interpretation was recorded. Further AI requests are blocked in this preview.');
+    }
+   }catch{/* cleanup is handled by the outer finally */}
+  },500);
+  const stop=new Promise(resolve=>{
+   const done=()=>{process.off('SIGINT',done);process.off('SIGTERM',done);resolve();};
+   process.once('SIGINT',done);process.once('SIGTERM',done);
+  });
+  const requiredFireworks=['FIREWORKS_API_KEY','FIREWORKS_MODEL','FIREWORKS_PRICING_MODEL','FIREWORKS_INPUT_USD_PER_MILLION','FIREWORKS_OUTPUT_USD_PER_MILLION'];
+  if(requiredFireworks.every(key=>reviewFireworks[key]))console.log('Fireworks configuration forwarded from the local environment (values not displayed).');
+  else console.log('Not all Fireworks variables were in the process environment; the app may load its local environment configuration. Values are never displayed.');
+  console.log('\nEXTERNAL AI REVIEW PREVIEW');
+  console.log(`Local review URL: http://localhost:${webPort}/en/workspace/admin/external`);
+  console.log('Sign in with the isolated mock administrator fixture; see tests/browser/external-sources.spec.ts for the fixture credentials (not printed).');
+  console.log('Only one live Fireworks interpretation is authorized; the shared budget is halted after the first request. Publication and TED sync remain disabled.');
+  console.log('Press Ctrl+C to stop the preview and remove the disposable PostgreSQL cluster.');
+  await stop;stopped=true;clearInterval(monitor);
+ }else{
  const specs=externalPreview?['external-sources.spec.ts']:finalDiscovery?['discover-published.spec.ts','navigation.spec.ts','phase-one.spec.ts']:
   [discovery?'discover-published.spec.ts':clusters?'public-cluster-review.spec.ts':'public-evidence.spec.ts'];
  const playwright=start(process.execPath,['node_modules/playwright/cli.js','test',...specs,'--workers=1','--trace=off',
@@ -265,6 +306,7 @@ try{
  });
  playwright.stdout.pipe(process.stdout);playwright.stderr.pipe(process.stderr);
  process.exitCode=await new Promise((resolve,reject)=>{playwright.once('error',reject);playwright.once('exit',code=>resolve(code??1));});
+ }
  }
  }
 }finally{

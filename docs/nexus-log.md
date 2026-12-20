@@ -256,3 +256,16 @@ The manually installed dependency tree and lockfile were available. Verified ver
 - Following local reports of Search HTTP 200 and XML HTTP 405, switched synchronization to the verified Search fields only. Migration 0017 adds private notice-level imports without inferred lot relationships, outcomes, budgets or revision links. Existing detailed records are not overwritten.
 - Phase 3.5B added CPV division vocabulary, private AI-assisted interpretation with explicit approval/cost confirmation, shared $0.25 reservations, scoped caching, strict structured validation, controlled outcome/theme checks, and human review controls. Migration 0018 is additive. All tests use mocked providers and disposable PostgreSQL; AI remains off by default.
 - Verified 116 unit tests, 19 disposable PostgreSQL tests, 2 Playwright Chromium tests, TypeScript, ESLint and the Webpack build. No live Fireworks call, publication, existing database change, deployment or commit.
+- Added `--external-ai-review` to the disposable live preview: keeps the app running for manual review, prints the local URL and cleanup instructions, forwards only necessary Fireworks settings without displaying them, and halts the shared budget after the first interpretation. Verified with mocked inference only.
+
+## December 20, 2026 — Public submission readiness audit
+
+- Audited 213 tracked files and all 7 commits for credential patterns, private environment files, tokens, personal data and local database artifacts. No tracked secrets, private env files or local database artifacts found; `.env.local` is ignored and untracked. Email-like values in tracked files use synthetic fixture domains. Synthetic mock passwords exist only for isolated mock authentication.
+- Refined `README.md` for the Fireworks Ultra-Fast Buildathon submission, including creator credit, AI-assisted development disclosure and explicit verified-versus-unverified status. Added missing placeholder switches to `.env.example`. Final checks passed: 116 unit tests, 19 disposable PostgreSQL tests, 2 Playwright tests, TypeScript, ESLint and Webpack build.
+
+## December 20, 2026 — Phase 4A repository presentation
+
+- Rewrote the repository landing page and added the judges guide, architecture, deployment, privacy, AI, security, contribution, code-of-conduct, changelog and third-party notice documents.
+- Added curated screenshots in `docs/assets/` from the built app and isolated fictional previews, with provenance in `docs/assets/README.md`.
+- Added proposed MIT license, Makefile, optional local Git hook, CI workflow, Dependabot, PR/issue templates and `.editorconfig`.
+- No application business logic, `.env.local`, existing databases, AI activation, publication, deployment or commit changes were made.

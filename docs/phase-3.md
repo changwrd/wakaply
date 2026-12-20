@@ -609,3 +609,13 @@ This environment could not reach `https://api.ted.europa.eu` (connection blocked
 - **Controlled live test (not performed):** In an isolated approved environment, apply migration 0018 to that environment, keep public publication off, set `WAKAPLY_AI_ENABLED=on`, `WAKAPLY_EXTERNAL_AI_ENABLED=on`, and the existing Fireworks model/pricing/limits settings. Sign in as an MFA platform administrator, open `http://localhost:3001/en/workspace/admin/external`, review the quoted maximum cost, check both confirmations for one observation, and run one interpretation. Verify the AI label, limitations, official link and human review actions, then turn both AI switches off. No live inference was performed during implementation.
 
 **Verified offline:** 116 unit tests, 19 disposable PostgreSQL tests, 2 Playwright Chromium tests, TypeScript, ESLint and the Webpack production build passed. The disposable preview applied migrations 0016–0018 only in its own cluster and used mocked Fireworks output. No live inference, credits, publication, existing database changes, deployment or commit occurred.
+
+### Disposable live AI review preview
+
+`--external-live` now accepts an optional `--external-ai-review` flag. It runs the bounded live TED synchronization into a disposable PostgreSQL cluster, starts the built app with the mock MFA administrator and AI enabled, and keeps running for manual browser review. It does not call Fireworks automatically. The shared `ai_budget` is halted after the first recorded interpretation so only one explicitly approved live request can proceed. Publication and TED sync remain off in the running app. Fireworks values are forwarded from the local environment without being printed; the harness never prints credentials.
+
+```powershell
+$env:Path="$env:NVM_HOME\v24.12.0;$env:Path"; npm.cmd run evidence:preview -- "C:\Users\hp\Desktop\antipaying\private\tools\node_modules\@embedded-postgres\windows-x64\native\bin" --external-live --external-ai-review
+```
+
+The harness prints the local URL and cleanup instructions. Sign in with the isolated mock administrator fixture from `tests/browser/external-sources.spec.ts`, open External Sources, review the quoted maximum cost, check both confirmations and run at most one interpretation. Press `Ctrl+C` to stop the preview and remove the disposable cluster. This mode was not executed here; verification used mocked inference through the existing `--external` preview.

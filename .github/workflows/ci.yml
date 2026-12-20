@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      WAKAPLY_AI_ENABLED: "off"
+      WAKAPLY_INSIGHTS_ENABLED: "off"
+      WAKAPLY_PUBLIC_EVIDENCE_ENABLED: "off"
+      WAKAPLY_PUBLIC_CLUSTERING_ENABLED: "off"
+      WAKAPLY_TED_SYNC_ENABLED: "off"
+      WAKAPLY_TED_REUSE_REVIEWED: "no"
+      WAKAPLY_EXTERNAL_AI_ENABLED: "off"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build -- --webpack
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser -- navigation.spec.ts phase-one.spec.ts --workers=1
+      # PostgreSQL integration tests require dedicated local roles/databases.
+      # Run them locally with `npm run test:db` against disposable PostgreSQL.

@@ -1,0 +1,25 @@
+name: Feature request
+description: Propose a focused product or engineering improvement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What user or engineering problem should this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed approach
+    validations:
+      required: true
+  - type: textarea
+    id: safeguards
+    attributes:
+      label: Privacy, consent, cost and human-review implications
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
